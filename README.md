@@ -13,7 +13,7 @@ Trois fois par jour, relève les aller-retours les moins chers, envoie les gross
 7. **Clés secrètes** : dans Settings → Secrets and variables → Actions, ajoute `TRAVELPAYOUTS_TOKEN`, `TELEGRAM_TOKEN` et `TELEGRAM_CHAT_ID`. Ne les écris jamais dans un fichier.
 8. **Premier lancement** : onglet Actions → Vols pas chers → Run workflow.
 
-La page liste les vols les moins chers dès le premier lancement. Les alertes commencent après 7 jours de relevés.
+La page et les alertes marchent dès le premier lancement. Un prix est comparé à la médiane des prix vers la même destination, puis au prix habituel du trajet après 7 jours de relevés. Pour un aéroport éloigné, l'alerte ajoute le trajet estimé (`COUT_KM` dans `vols.py`).
 
 Le prix de l'hôtel est une estimation faite avec le budget par nuit que tu indiques. Le lien ouvre Booking aux mêmes dates pour voir les vrais prix.
 
@@ -27,7 +27,11 @@ Envoie ces commandes dans le groupe. Le bot répond en général en 10 à 30 min
 | `/departs Marseille, Paris` | Villes de départ (5 max, remplace la liste) |
 | `/rayon 400` | Distance des aéroports proches, en km (0 à 600) |
 | `/baisse 40` | Baisse minimum pour une alerte, en % |
-| `/voyageurs 2` | Nombre de personnes pour les liens hôtel |
+| `/escales 1` | Escales maximum dans les alertes (0 = direct, 3 max) |
+| `/prixmax 800` | Prix maximum du vol dans les alertes, en € |
+| `/nuitsmin 3` et `/nuitsmax 14` | Durée du séjour dans les alertes |
+| `/alertes 3` | Nombre maximum d'alertes par jour (0 = pause) |
+| `/voyageurs 2` | Nombre de personnes pour les liens |
 | `/mois 6` | Nombre de mois surveillés |
 
 Tous les membres du groupe peuvent changer les réglages. Les messages venant d'ailleurs sont ignorés.

@@ -2,8 +2,11 @@
 import json
 import os
 import sys
-from collections import Counter
-from datetime import date, timedelta
+from base64 import urlsafe_b64encode
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
+from html import escape
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 from statistics import median
@@ -14,18 +17,28 @@ from urllib.request import Request, urlopen
 
 REGLAGES = Path("reglages.json")
 R = json.loads(REGLAGES.read_text("utf-8"))  # modifiable depuis Telegram, voir AIDE
-LIMITES = {"rayon": (0, 600), "baisse": (10, 90), "voyageurs": (1, 16), "mois": (1, 12)}
-AIDE = """Commandes :
-/reglages : voir les réglages
+LIMITES = {"rayon": (0, 600), "mois": (1, 12), "voyageurs": (1, 9), "baisse": (10, 90), "alertes": (0, 10),
+           "escales": (0, 3), "prixmax": (20, 5000), "nuitsmin": (1, 35), "nuitsmax": (1, 35)}
+AIDE = """Recherche :
 /departs Marseille, Paris : villes de départ (5 max)
 /rayon 400 : km autour des villes de départ
-/baisse 40 : baisse minimum en % pour une alerte
-/voyageurs 2 : pour les liens hôtel
-/mois 6 : nombre de mois surveillés"""
+/mois 6 : nombre de mois surveillés
 
-JOURS_MIN = 7  # jours d'historique nécessaires avant de juger un prix
-# (nuits min, nuits max) ; les mêmes tranches sont dans le menu de docs/index.html
-DUREES = [(1, 3), (4, 6), (7, 10), (11, 20), (21, 35)]
+Alertes :
+/baisse 40 : baisse minimum en %
+/escales 1 : nombre d'escales maximum (0 = direct)
+/prixmax 800 : prix maximum du vol en €
+/nuitsmin 3 : séjour minimum
+/nuitsmax 14 : séjour maximum
+/alertes 3 : nombre maximum par jour (0 = pause)
+
+/voyageurs 2 : pour les liens
+/reglages : voir les réglages"""
+
+JOURS_MIN = 7  # jours d'historique nécessaires pour connaître le prix habituel d'un trajet
+VOLS_MIN = 8  # sinon, nombre de prix nécessaires vers une destination pour calculer sa médiane
+COUT_KM = 0.25  # € par km à vol d'oiseau, aller-retour estimé jusqu'à un aéroport éloigné
+DUREES = [(1, 3), (4, 6), (7, 10), (11, 20), (21, 35)]  # nuits ; un prix n'est comparé qu'à sa tranche
 HISTORIQUE = Path("historique.json")
 DONNEES = Path("docs/donnees.json")
 
@@ -59,45 +72,50 @@ def premiers_du_mois(jour):
             for i in range(R["mois"])]
 
 
-def chercher_vols(depart, mois, token):
-    """Lit toutes les pages : triés par prix, les vols lointains arrivent après les courts."""
-    vols = []
-    for page in range(1, 11):  # shortcut: 10 000 billets par ville et par mois, à relever si c'est atteint
-        lot = chercher_page(depart, mois, page, token)
-        vols += lot
-        if len(lot) < 1000:
-            break
-    return vols
-
-
-def chercher_page(depart, mois, page, token):
-    sleep(0.25)  # reste sous la limite de requêtes par minute de l'API
-    params = {"origin": depart, "currency": "eur", "period_type": "month", "beginning_of_period": mois,
-              "one_way": "false", "sorting": "price", "limit": 1000, "page": page}
-    rep = get_json("https://api.travelpayouts.com/v2/prices/latest?" + urlencode(params),
+def chercher_page(depart, mois, unique, token):
+    sleep(0.5)  # avec 5 requêtes en parallèle, reste sous la limite de 600 par minute
+    params = {"origin": depart, "departure_at": mois[:7], "currency": "eur", "one_way": "false",
+              "sorting": "price", "limit": 1000, "unique": unique}
+    rep = get_json("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urlencode(params),
                    {"X-Access-Token": token})
     if not rep.get("success"):
         raise RuntimeError(f"Réponse inattendue de l'API pour {depart} : {rep}")
     return rep["data"]
 
 
-def moins_chers(vols, villes, jour):
-    """Le vol le moins cher par trajet et par tranche de durée."""
-    meilleurs = {}
-    for v in vols:
-        if (not v["return_date"] or v["depart_date"] < jour.isoformat()
-                or v["origin"] not in villes or v["destination"] not in villes):
-            continue
-        nuits = (date.fromisoformat(v["return_date"]) - date.fromisoformat(v["depart_date"])).days
-        tranche = next((mini for mini, maxi in DUREES if mini <= nuits <= maxi), None)
-        if tranche is None:
-            continue
-        cle = f'{v["origin"]}-{v["destination"]}-{tranche}'
-        if cle not in meilleurs or v["value"] < meilleurs[cle]["prix"]:
-            meilleurs[cle] = {"cle": cle, "de": v["origin"], "vers": v["destination"],
-                              "aller": v["depart_date"], "retour": v["return_date"], "nuits": nuits,
-                              "escales": v["number_of_changes"], "prix": v["value"]}
-    return meilleurs
+def chercher_vols(departs, mois, token):
+    """unique=true couvre plus de destinations, unique=false donne plus de dates : on prend les deux."""
+    demandes = [(d, m, u, token) for d in departs for m in mois for u in ("true", "false")]
+    with ThreadPoolExecutor(5) as pool:
+        return [v for lot in pool.map(lambda a: chercher_page(*a), demandes) for v in lot]
+
+
+def lire_vol(v, villes, jour):
+    """Convertit un vol de l'API, ou None s'il est inutilisable."""
+    if not v.get("return_at") or v["origin"] not in villes or v["destination"] not in villes:
+        return None
+    aller, retour = datetime.fromisoformat(v["departure_at"]), datetime.fromisoformat(v["return_at"])
+    # le retour part de la destination : son fuseau donne la date d'arrivée locale, donc le début de l'hôtel
+    arrivee = (aller + timedelta(minutes=v.get("duration_to") or 0)).astimezone(retour.tzinfo).date()
+    nuits = (retour.date() - arrivee).days
+    tranche = next((mini for mini, maxi in DUREES if mini <= nuits <= maxi), None)
+    if tranche is None or aller.date() < jour:
+        return None
+    return {"cle": f'{v["origin"]}-{v["destination"]}-{tranche}', "de": v["origin"], "vers": v["destination"],
+            "aeroDe": v["origin_airport"], "aeroVers": v["destination_airport"],
+            "aller": f"{aller:%Y-%m-%dT%H:%M}", "arrivee": arrivee.isoformat(), "retour": f"{retour:%Y-%m-%dT%H:%M}",
+            "nuits": nuits, "escalesAller": v["transfers"], "escalesRetour": v["return_transfers"],
+            "minutesAller": v.get("duration_to") or 0, "minutesRetour": v.get("duration_back") or 0,
+            "compagnie": v["airline"], "prix": v["price"], "reference": None, "source": None}
+
+
+def lire_vols(bruts, villes, jour):
+    uniques = {}
+    for v in filter(None, (lire_vol(b, villes, jour) for b in bruts)):
+        cle = (v["aeroDe"], v["aeroVers"], v["aller"], v["retour"], v["compagnie"])
+        if cle not in uniques or v["prix"] < uniques[cle]["prix"]:
+            uniques[cle] = v
+    return sorted(uniques.values(), key=lambda v: v["prix"])
 
 
 def analyser(vols, prix, jour):
@@ -109,55 +127,94 @@ def analyser(vols, prix, jour):
         prix[cle] = {j: p for j, p in prix[cle].items() if j >= limite}
         if not prix[cle]:
             del prix[cle]
-    plans = []
-    for cle, v in vols.items():
+
+    minis, par_destination = {}, defaultdict(list)
+    for v in vols:
+        minis[v["cle"]] = min(v["prix"], minis.get(v["cle"], v["prix"]))
+    for cle, p in minis.items():
+        par_destination[cle.split("-")[1]].append(p)
+
+    references = {}
+    for cle, p in minis.items():
         releves = prix.setdefault(cle, {})
-        avant = [p for j, p in releves.items() if j != aujourdhui]
+        avant = [x for j, x in releves.items() if j != aujourdhui]
+        voisins = par_destination[cle.split("-")[1]]
         if len(avant) >= JOURS_MIN:
-            habituel = median(avant)
-            if v["prix"] <= habituel * (1 - R["baisse"] / 100):
-                v["habituel"] = habituel
-                plans.append(v)
-        releves[aujourdhui] = min(v["prix"], releves.get(aujourdhui, v["prix"]))
-    return sorted(plans, key=lambda p: p["prix"] / p["habituel"])
+            references[cle] = (median(avant), "trajet")
+        elif len(voisins) >= VOLS_MIN:
+            references[cle] = (median(voisins), "destination")
+        releves[aujourdhui] = min(p, releves.get(aujourdhui, p))
+
+    plans = []
+    for v in vols:
+        reference, source = references.get(v["cle"], (0, None))
+        if v["prix"] <= reference * (1 - R["baisse"] / 100):
+            v["reference"], v["source"] = round(reference), source
+            plans.append(v)
+    return sorted(plans, key=lambda p: p["prix"] / p["reference"])
 
 
-def a_envoyer(plans, alertes, jour):
-    """Pas deux fois le même trajet en 7 jours, sauf si le prix a encore baissé."""
+def cout_acces(ville, villes):
+    return round(COUT_KM * min(distance_km(villes[ville], villes[d]) for d in R["departs"]))
+
+
+def a_envoyer(plans, alertes, jour, villes):
+    """Une alerte par destination et par semaine, sauf si le prix a encore baissé.
+
+    La baisse doit rester suffisante une fois ajouté le trajet jusqu'à l'aéroport de départ.
+    """
+    acces = {de: cout_acces(de, villes) for de in {p["de"] for p in plans}}
+    plans = sorted(({**p, "acces": acces[p["de"]]} for p in plans),
+                   key=lambda p: (p["prix"] + p["acces"]) / p["reference"])
     limite = (jour - timedelta(days=7)).isoformat()
-    nouveaux = []
+    reste = R["alertes"] - sum(a["jour"] == jour.isoformat() for a in alertes.values())
+    choisis = {}
     for p in plans:
-        derniere = alertes.get(p["cle"])
-        if not derniere or derniere["jour"] < limite or p["prix"] < derniere["prix"]:
-            nouveaux.append(p)
-    return nouveaux[:8]  # limite de taille d'un message Telegram ; le reste part au passage suivant
+        derniere = alertes.get(p["vers"])
+        if (len(choisis) < reste and p["vers"] not in choisis
+                and max(p["escalesAller"], p["escalesRetour"]) <= R["escales"]
+                and p["prix"] + p["acces"] <= p["reference"] * (1 - R["baisse"] / 100)
+                and p["prix"] <= R["prixmax"] and R["nuitsmin"] <= p["nuits"] <= R["nuitsmax"]
+                and (not derniere or derniere["jour"] < limite or p["prix"] < derniere["prix"])):
+            choisis[p["vers"]] = p
+    return list(choisis.values())
 
 
-def lien_vol(v):
-    q = f'Flights from {v["de"]} to {v["vers"]} on {v["aller"]} through {v["retour"]}'
-    return "https://www.google.com/travel/flights?" + urlencode({"q": q, "curr": "EUR", "hl": "fr"})
+def lien_google(v):
+    """Google Flights n'ouvre une recherche précise que via tfs, un message protobuf : dates, aéroports, adultes."""
+    def etape(jour, de, vers):
+        return b"\x1a\x1a\x12\x0a" + jour[:10].encode() + b"\x6a\x05\x12\x03" + de.encode() + b"\x72\x05\x12\x03" + vers.encode()
+    n = R["voyageurs"]
+    tfs = (etape(v["aller"], v["aeroDe"], v["aeroVers"]) + etape(v["retour"], v["aeroVers"], v["aeroDe"])
+           + b"\x42" + bytes([n]) + b"\x01" * n + b"\x48\x01\x98\x01\x01")
+    return "https://www.google.com/travel/flights?" + urlencode(
+        {"tfs": urlsafe_b64encode(tfs).decode().rstrip("="), "curr": "EUR", "hl": "fr"})
 
 
-def lien_hotel(v, villes):
-    nom, pays = villes[v["vers"]][:2]
+def lien_hotel(v, villes, pays):
+    nom, code = villes[v["vers"]][:2]
     return "https://www.booking.com/searchresults.fr.html?" + urlencode({
-        "ss": f"{nom}, {pays}", "checkin": v["aller"], "checkout": v["retour"],
+        "ss": f"{nom}, {pays.get(code, code)}", "checkin": v["arrivee"], "checkout": v["retour"][:10],
         "group_adults": R["voyageurs"], "no_rooms": 1, "order": "price"})
 
 
-def date_fr(iso):
-    return date.fromisoformat(iso).strftime("%d/%m/%Y")
+def texte_escales(n):
+    return "direct" if n == 0 else f'{n} escale{"s" if n > 1 else ""}'
 
 
-def envoyer_telegram(plans, villes):
-    blocs = []
-    for p in plans:
-        escales = "direct" if p["escales"] == 0 else f'{p["escales"]} escale(s)'
-        blocs.append(f'✈️ {villes[p["de"]][0]} → {villes[p["vers"]][0]}, {p["nuits"]} nuit(s)\n'
-                     f'{p["prix"]:.0f} € A/R au lieu de {p["habituel"]:.0f} € (-{1 - p["prix"] / p["habituel"]:.0%})\n'
-                     f'{date_fr(p["aller"])} au {date_fr(p["retour"])}, {escales}\n'
-                     f'Vol : {lien_vol(p)}\nHôtel : {lien_hotel(p, villes)}')
-    ecrire("\n\n".join(blocs))
+def message(p, villes, compagnies, pays):
+    """Une alerte au format HTML de Telegram."""
+    de, vers = escape(villes[p["de"]][0]), escape(villes[p["vers"]][0])
+    compare = "prix habituel" if p["source"] == "trajet" else f"prix médian vers {vers}"
+    aller, retour = (datetime.fromisoformat(p[c]) for c in ("aller", "retour"))
+    acces = f'Compte environ {p["acces"]} € pour aller à {de} et revenir\n' if p["acces"] else ""
+    return (f'✈️ <b>{de} → {vers} : {p["prix"]} € A/R</b>\n'
+            f'-{1 - p["prix"] / p["reference"]:.0%} ({compare} : {p["reference"]} €)\n'
+            f'{acces}'
+            f'Aller {aller:%d/%m/%Y à %H:%M}, {texte_escales(p["escalesAller"])}\n'
+            f'Retour {retour:%d/%m/%Y à %H:%M}, {texte_escales(p["escalesRetour"])}\n'
+            f'{p["nuits"]} nuit{"s" if p["nuits"] > 1 else ""}, {escape(compagnies.get(p["compagnie"], p["compagnie"]))}\n'
+            f'<a href="{escape(lien_google(p))}">Voir le vol</a> · <a href="{escape(lien_hotel(p, villes, pays))}">Voir les hôtels</a>')
 
 
 def telegram(methode, **params):
@@ -166,9 +223,9 @@ def telegram(methode, **params):
         return json.load(r)["result"]
 
 
-def ecrire(texte):
+def ecrire(texte, **options):
     telegram("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=texte,
-             link_preview_options={"is_disabled": True})
+             link_preview_options={"is_disabled": True}, **options)
 
 
 def simple(texte):
@@ -208,8 +265,10 @@ def appliquer(texte, reglages, villes):
     except ValueError as e:
         return str(e)
     departs = ", ".join(villes[c][0] for c in reglages["departs"])
-    return (f'Départs : {departs}\nRayon : {reglages["rayon"]} km\nBaisse minimum : {reglages["baisse"]} %\n'
-            f'Voyageurs : {reglages["voyageurs"]}\nMois surveillés : {reglages["mois"]}')
+    return (f'Départs : {departs}\nRayon : {reglages["rayon"]} km\nMois surveillés : {reglages["mois"]}\n'
+            f'Voyageurs : {reglages["voyageurs"]}\n\nAlertes : {reglages["alertes"]} par jour maximum\n'
+            f'Baisse minimum : {reglages["baisse"]} %\nEscales maximum : {reglages["escales"]}\n'
+            f'Prix maximum : {reglages["prixmax"]} €\nSéjour : {reglages["nuitsmin"]} à {reglages["nuitsmax"]} nuits')
 
 
 def lire_commandes():
@@ -238,24 +297,29 @@ def main():
     etat = (json.loads(HISTORIQUE.read_text("utf-8")) if HISTORIQUE.exists()
             else {"prix": {}, "alertes": {}})
     villes = charger_villes()
+    compagnies = {c["code"]: c["name"] or c["name_translations"].get("en") or c["code"]
+                  for c in get_json("https://api.travelpayouts.com/data/en/airlines.json")}
+    pays = {p["code"]: p["name"] for p in get_json("https://api.travelpayouts.com/data/fr/countries.json")}
     departs = departs_proches(villes)
-    bruts = [v for d in departs for m in premiers_du_mois(jour)
-             for v in chercher_vols(d, m, os.environ["TRAVELPAYOUTS_TOKEN"])]
-    vols = moins_chers(bruts, villes, jour)
-    print(f"{len(bruts)} prix reçus, {len(vols)} gardés")
-    print("Par durée (nuits min) :", dict(Counter(c.split("-")[2] for c in vols)))
-
+    bruts = chercher_vols(departs, premiers_du_mois(jour), os.environ["TRAVELPAYOUTS_TOKEN"])
+    vols = lire_vols(bruts, villes, jour)
     plans = analyser(vols, etat["prix"], jour)
-    DONNEES.write_text(json.dumps({"jour": jour.isoformat(), "voyageurs": R["voyageurs"], "rayon": R["rayon"], "depart": R["departs"][0],
-                                   "departs": departs, "villes": villes, "vols": list(vols.values())},
-                                  ensure_ascii=False, separators=(",", ":")), "utf-8")
+    print(f"{len(bruts)} prix reçus, {len(vols)} vols gardés, {len(plans)} bons plans")
 
-    nouveaux = a_envoyer(plans, etat["alertes"], jour)
+    # shortcut: chaque relevé reste dans l'historique Git, à purger si le dépôt approche 1 Go
+    champs = [c for c in vols[0] if c != "cle"] if vols else []
+    DONNEES.write_text(json.dumps({
+        "maj": datetime.now().astimezone().isoformat(timespec="minutes"), "voyageurs": R["voyageurs"],
+        "rayon": R["rayon"], "depart": R["departs"][0], "departs": departs, "villes": villes,
+        "compagnies": {c: compagnies.get(c, c) for c in sorted({v["compagnie"] for v in vols})},
+        "champs": champs, "vols": [[v[c] for c in champs] for v in vols]},
+        ensure_ascii=False, separators=(",", ":")), "utf-8")
+
+    nouveaux = a_envoyer(plans, etat["alertes"], jour, villes)
     try:
-        if nouveaux:
-            envoyer_telegram(nouveaux, villes)
-            for p in nouveaux:
-                etat["alertes"][p["cle"]] = {"jour": jour.isoformat(), "prix": p["prix"]}
+        for p in nouveaux:
+            ecrire(message(p, villes, compagnies, pays), parse_mode="HTML")
+            etat["alertes"][p["vers"]] = {"jour": jour.isoformat(), "prix": p["prix"]}
     finally:  # l'historique est gardé même si Telegram échoue ; l'alerte sera retentée
         HISTORIQUE.write_text(json.dumps(etat, indent=0), "utf-8")
     print(f"{len(nouveaux)} alertes envoyées")

@@ -1,7 +1,14 @@
 {
-  "departs": ["MRS"],
+  "departs": [
+    "MRS"
+  ],
   "rayon": 400,
   "baisse": 40,
   "voyageurs": 2,
-  "mois": 6
+  "mois": 6,
+  "alertes": 3,
+  "escales": 2,
+  "prixmax": 1500,
+  "nuitsmin": 1,
+  "nuitsmax": 35
 }

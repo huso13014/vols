@@ -9,46 +9,76 @@ VILLES = {"PAR": ["Paris", "FR", 48.86, 2.35], "LIL": ["Lille", "FR", 50.63, 3.0
           "BCN": ["Barcelone", "ES", 41.39, 2.17]}
 
 
-def brut(prix, aller="2027-03-10", retour="2027-03-13", vers="BCN"):
-    return {"origin": "PAR", "destination": vers, "depart_date": aller,
-            "return_date": retour, "value": prix, "number_of_changes": 0}
+def brut(prix, aller="2027-03-10T22:00:00+01:00", retour="2027-03-13T17:50:00+01:00", vers="BCN", **autres):
+    return {"origin": "PAR", "destination": vers, "origin_airport": "ORY", "destination_airport": vers,
+            "departure_at": aller, "return_at": retour, "price": prix, "transfers": 0, "return_transfers": 0,
+            "duration_to": 100, "duration_back": 100, "airline": "VY", **autres}
 
 
-def vol(prix):
-    return vols.moins_chers([brut(prix)], VILLES, JOUR)
+def lire(*bruts):
+    return vols.lire_vols(bruts, VILLES, JOUR)
 
 
 class TestVols(unittest.TestCase):
-    def test_moins_cher_par_duree(self):
-        r = vols.moins_chers([brut(50), brut(30), brut(80, retour="2027-03-17"), brut(5, aller="2027-01-01"),
-                              brut(4, retour=""), brut(3, vers="???"), brut(2, retour="2027-06-01")], VILLES, JOUR)
-        self.assertEqual({c: v["prix"] for c, v in r.items()}, {"PAR-BCN-1": 30, "PAR-BCN-7": 80})
+    def setUp(self):
+        reglages = {"departs": ["PAR"], "baisse": 40, "alertes": 3, "escales": 1, "prixmax": 500, "nuitsmin": 1, "nuitsmax": 20}
+        p = patch.dict(vols.R, reglages)
+        p.start()
+        self.addCleanup(p.stop)
 
-    @patch.dict(vols.R, baisse=40)
-    def test_detection(self):
+    def test_lecture_et_doublons(self):
+        r = lire(brut(50), brut(30), brut(80, retour="2027-03-17T10:00:00+01:00"),
+                 brut(5, aller="2027-01-01T10:00:00+01:00"), brut(4, retour=None), brut(3, vers="???"))
+        self.assertEqual([(v["cle"], v["prix"], v["nuits"]) for v in r], [("PAR-BCN-1", 30, 3), ("PAR-BCN-7", 80, 7)])
+
+    def test_nuits_comptees_depuis_l_arrivee_locale(self):
+        v = lire(brut(700, aller="2027-02-03T10:00:00+01:00", retour="2027-02-17T02:00:00+09:00", duration_to=900))[0]
+        self.assertEqual((v["arrivee"], v["nuits"]), ("2027-02-04", 13))
+
+    def test_prix_habituel_du_trajet(self):
         for prix, jours, attendu in [(60, 7, 1), (61, 7, 0), (10, 6, 0)]:
             h = {"PAR-BCN-1": {(JOUR - timedelta(days=i)).isoformat(): 100 for i in range(1, jours + 1)},
                  "VIEUX": {"2026-01-01": 1}}
-            self.assertEqual(len(vols.analyser(vol(prix), h, JOUR)), attendu)
+            self.assertEqual(len(vols.analyser(lire(brut(prix)), h, JOUR)), attendu)
             self.assertEqual(h["PAR-BCN-1"][JOUR.isoformat()], prix)
             self.assertNotIn("VIEUX", h)
 
-    def test_pas_de_doublon_sauf_nouvelle_baisse(self):
-        alertes = {"PAR-BCN-1": {"jour": "2027-01-18", "prix": 40}}
-        self.assertEqual(vols.a_envoyer(vol(40).values(), alertes, JOUR), [])
-        self.assertEqual(len(vols.a_envoyer(vol(35).values(), alertes, JOUR)), 1)
-        self.assertEqual(len(vols.a_envoyer(vol(40).values(), alertes, JOUR + timedelta(days=10))), 1)
+    def test_mediane_de_la_destination_sans_historique(self):
+        def vol(cle, prix):
+            return {**lire(brut(prix))[0], "cle": cle}
+        lot = [vol(f"X{i}-BCN-1", 100) for i in range(7)] + [vol("PAR-BCN-1", 60)]
+        plans = vols.analyser(lot, {}, JOUR)
+        self.assertEqual([(p["prix"], p["reference"], p["source"]) for p in plans], [(60, 100, "destination")])
+        self.assertEqual(vols.analyser(lot[1:], {}, JOUR), [])
+
+    def test_alertes_filtrees_et_sans_doublon(self):
+        def plan(prix, vers="BCN", **autres):
+            return {**lire(brut(prix))[0], "vers": vers, "reference": 1000, **autres}
+        hier = {"BCN": {"jour": "2027-01-18", "prix": 40}}
+        self.assertEqual(vols.a_envoyer([plan(40)], hier, JOUR, VILLES), [])
+        self.assertEqual(len(vols.a_envoyer([plan(35), plan(30)], hier, JOUR, VILLES)), 1)
+        self.assertEqual(len(vols.a_envoyer([plan(40)], hier, JOUR + timedelta(days=10), VILLES)), 1)
+        for refuse in [plan(501), plan(40, escalesRetour=2), plan(40, nuits=21),
+                       plan(40, de="LIL", reference=100)]:  # 40 € + 51 € pour aller à Lille : plus une promo
+            self.assertEqual(vols.a_envoyer([refuse], {}, JOUR, VILLES), [])
+        deja = {"A": {"jour": JOUR.isoformat(), "prix": 1}}
+        self.assertEqual(len(vols.a_envoyer([plan(40, v) for v in "BCDE"], deja, JOUR, VILLES)), 2)
+
+    @patch.dict(vols.R, voyageurs=2)
+    def test_lien_google(self):  # code vérifié à la main sur Google Flights
+        v = {"aller": "2027-01-18T22:15", "retour": "2027-01-24T10:25", "aeroDe": "MRS", "aeroVers": "MLA"}
+        self.assertIn("GhoSCjIwMjctMDEtMThqBRIDTVJTcgUSA01MQRoaEgoyMDI3LTAxLTI0agUSA01MQXIFEgNNUlNCAgEBSAGYAQE", vols.lien_google(v))
+
+    def test_message_echappe(self):
+        p = {**lire(brut(60))[0], "reference": 100, "source": "trajet", "acces": 0}
+        m = vols.message(p, {**VILLES, "BCN": ["<b>&", "ES", 0, 0]}, {}, {})
+        self.assertIn("&lt;b&gt;&amp;", m)
+        self.assertIn("-40%", m)
 
     def test_aeroports_proches(self):
         self.assertAlmostEqual(vols.distance_km(VILLES["PAR"], VILLES["LIL"]), 203, delta=3)
         with patch.dict(vols.R, departs=["PAR"], rayon=300):
             self.assertEqual(vols.departs_proches(VILLES), ["LIL", "PAR"])
-
-    def test_lit_toutes_les_pages(self):
-        lots = {1: [brut(30)] * 1000, 2: [brut(750, vers="OSA")]}
-        with patch("vols.sleep"), patch("vols.get_json", side_effect=lambda url, h: {
-                "success": True, "data": lots[int(url.split("page=")[1])]}):
-            self.assertEqual(vols.chercher_vols("BCN", "2027-03-01", "x")[-1]["value"], 750)
 
     @patch.dict(vols.R, mois=6)
     def test_mois_passe_l_annee(self):
@@ -58,13 +88,12 @@ class TestVols(unittest.TestCase):
 class TestCommandes(unittest.TestCase):
     def setUp(self):
         self.villes = {**VILLES, "BLA": ["Barcelone", "VE", 10.1, -64.7], "OSA": ["Ōsaka", "JP", 34.7, 135.5]}
-        self.r = {"departs": ["PAR"], "rayon": 300, "baisse": 40, "voyageurs": 2, "mois": 6}
+        self.r = {**vols.R, "departs": ["PAR"], "rayon": 300, "baisse": 40}
 
     def test_changements(self):
-        for t in ["/departs osaka, bcn, Paris", "/rayon@MonBot 250", "/baisse 30"]:
+        for t in ["/departs osaka, bcn, Paris", "/rayon@MonBot 250", "/baisse 30", "/escales 0"]:
             vols.appliquer(t, self.r, self.villes)
-        self.assertEqual(self.r, {"departs": ["OSA", "BCN", "PAR"], "rayon": 250, "baisse": 30,
-                                  "voyageurs": 2, "mois": 6})
+        self.assertEqual(self.r, {**vols.R, "departs": ["OSA", "BCN", "PAR"], "rayon": 250, "baisse": 30, "escales": 0})
 
     def test_erreurs_ne_changent_rien(self):
         avant = dict(self.r)
