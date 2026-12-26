@@ -57,7 +57,7 @@
   </details>
   <section aria-live="polite">
     <div class="tete"><div><h2 id="titre"></h2><p id="bilan" class="note"></p><div id="visa"></div></div>
-      <label class="champ">Trier par<select form="f" name="tri"><option value="prix">Prix le plus bas<option value="promo">Plus forte baisse<option value="duree">Trajet le plus court<option value="date">Départ le plus proche</select></label></div>
+      <label class="champ">Trier par<select form="f" name="tri"><option value="prix">Prix le plus bas<option value="promo">Plus forte baisse<option value="duree">Trajet le plus court<option value="date">Départ le plus proche</select></label><button id="partager" type="button" class="discret">Copier le lien</button></div>
     <button id="retour" class="discret" hidden>← Toutes les destinations</button>
     <div id="aide" class="vide"></div><ul id="liste"></ul><button id="plus" class="discret" hidden>Afficher plus</button>
   <p class="note">Règles d'entrée : <a href="https://github.com/xpressmike/visa-matrix">visa-matrix</a> et <a href="https://github.com/Riedel-David/Visa-requirements">Visa-requirements</a>, d'après Wikipédia (CC BY-SA 4.0).</p></section>
@@ -286,6 +286,48 @@ charger("donnees.json").then(d => {
     $("liste").className = partout ? "villes" : "";
     $("liste").replaceChildren(...cartes.slice(0, limite).map(partout ? carteVille : carteVol));
     $("plus").hidden = cartes.length <= limite;
+    synchroniserURL();
+  }
+  const CHAMPS_URL = { de: "de", vers: "vers", rayonDe: "rayonDe", rayonVers: "rayonVers", duree: "duree", budget: "budget", hotel: "hotel", tri: "tri" };
+  function synchroniserURL() {
+    const params = new URLSearchParams();
+    for (const [cle, nom] of Object.entries(CHAMPS_URL)) {
+      let valeur = f[nom].value;
+      if (nom === "vers" && valeur) {
+        const choix = chercherLieu(simple(valeur));
+        if (choix.length === 1 && choix[0].ville) valeur = choix[0].ville;
+      }
+      if (valeur) params.set(cle, valeur);
+    }
+    if (f.promo.checked) params.set("promo", "1");
+    for (const cle of ["aller", "retour", "mois"]) if (dates[cle]) params.set(cle, dates[cle]);
+    if (manuel("rayonDe") && pris.de.size) params.set("departs", [...pris.de].join(","));
+    if (manuel("rayonVers") && pris.vers.size) params.set("aeroports", [...pris.vers].join(","));
+    const requete = params.toString();
+    try { history.replaceState(null, "", `${location.pathname}${requete ? `?${requete}` : ""}${location.hash}`); } catch {}
+  }
+  function appliquerParams() {
+    const params = new URLSearchParams(location.search);
+    for (const [cle, nom] of Object.entries(CHAMPS_URL)) if (params.has(cle)) f[nom].value = params.get(cle);
+    for (const cle of ["aller", "retour"]) {
+      const valeur = params.get(cle);
+      if (valeur && /^\d{4}-\d{2}-\d{2}$/.test(valeur)) dates[cle] = valeur;
+    }
+    const mois = params.get("mois");
+    if (mois && /^\d{4}-\d{2}$/.test(mois)) dates.mois = mois;
+    f.promo.checked = params.get("promo") === "1";
+    if (params.has("departs")) {
+      f.rayonDe.value = "choix";
+      pris.de = new Set(params.get("departs").split(",").filter(c => villes[c]));
+    }
+    if (params.has("aeroports")) {
+      f.rayonVers.value = "choix";
+      pris.vers = new Set(params.get("aeroports").split(",").filter(c => villes[c]));
+      centreVers = [...pris.vers][0] || null;
+    }
+    const code = (params.get("vers") || "").toUpperCase();
+    if (villes[code]) f.vers.value = nom(code);
+    panneaux();
   }
   const relancer = () => { limite = PAGE; afficher(); };
   const sansFiltres = () => { const garde = ["de", "vers", ...["rayonDe", "rayonVers"].filter(manuel)].map(n => [n, f[n].value]); Object.assign(dates, { aller: null, retour: null, mois: null }); $("f").reset(); for (const [n, v] of garde) f[n].value = v; };
@@ -295,6 +337,18 @@ charger("donnees.json").then(d => {
   $("f").addEventListener("submit", e => e.preventDefault());
   $("plus").onclick = () => { limite += PAGE; afficher(); };
   $("retour").onclick = () => { f.vers.value = ""; relancer(); };
+  $("partager").addEventListener("click", async () => {
+    const bouton = $("partager");
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard indisponible");
+      await navigator.clipboard.writeText(location.href);
+      bouton.textContent = "Lien copié";
+    } catch {
+      prompt("Copie ce lien :", location.href);
+    }
+    setTimeout(() => { bouton.textContent = "Copier le lien"; }, 2000);
+  });
+  appliquerParams();
   afficher();
   champPasseport(relancer).then(r => { regleVisa = r; relancer(); }).catch(e => { console.error(e); $("passeport").closest("label").hidden = true; });
 }).catch(e => { console.error(e); $("maj").textContent = "Les prix ne sont pas disponibles pour le moment. Réessaie dans quelques minutes."; });

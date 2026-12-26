@@ -46,5 +46,5 @@ Tous les membres du groupe peuvent changer les réglages. Les messages venant d'
 ## Pages du site
 
 - `docs/index.html` : atlas interactif avec globe, zoom et carnet de bord.
-- `docs/recherche.html` : recherche classique de vols avec tous les filtres.
+- `docs/recherche.html` : recherche classique de vols avec tous les filtres ; les filtres, dates et aéroports sont partageables via l’URL.
 - `docs/globe.html` : redirection vers l'atlas pour conserver les anciens liens.
