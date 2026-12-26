@@ -21,6 +21,9 @@ jobs:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - run: python3 visas.py
+        if: github.event.schedule != '3-59/10 * * * *'
+        continue-on-error: true # une source en panne garde les règles précédentes
       - name: Enregistrer l'historique et la page
         if: always() # garde les relevés même si Telegram a échoué
         run: |

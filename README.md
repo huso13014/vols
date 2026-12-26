@@ -35,3 +35,10 @@ Envoie ces commandes dans le groupe. Le bot répond en général en 10 à 30 min
 | `/mois 6` | Nombre de mois surveillés |
 
 Tous les membres du groupe peuvent changer les réglages. Les messages venant d'ailleurs sont ignorés.
+
+## Créer mon voyage
+
+`voyage.html` part d'un budget et propose des voyages complets (vol, hôtel, déplacements, repas, visites, visa).
+
+- `guide.py` : prix estimés et lieux des 30 villes proposées. Après une modification, lancer `python guide.py`.
+- `visas.py` : règles d'entrée par passeport, mises à jour à chaque relevé. Les prix et délais des visas (`FRAIS`) sont écrits à la main : à revoir de temps en temps.

@@ -1,5 +1,5 @@
 // Assistant : construit des voyages complets à partir d'un budget. Les calculs sont testés par test_voyage.js.
-const COULEURS = { "Aller à l'aéroport": "#8a6fb0", Vol: "#00707f", Hôtel: "#e9795f", Déplacements: "#3b8ed0", Repas: "#e0a100", Visites: "#4b9a5f" };
+const COULEURS = { "Aller à l'aéroport": "#8a6fb0", Vol: "#00707f", Hôtel: "#e9795f", Déplacements: "#3b8ed0", Repas: "#e0a100", Visites: "#4b9a5f", Visa: "#b0548c" };
 const COUT_KM = 0.25; // comme COUT_KM dans vols.py
 
 const estWeekend = v => {
@@ -11,7 +11,7 @@ const joursSurPlace = v => v.nuits + (v.aller.slice(11, 13) < 12 ? 0.5 : 0) + (v
 const moisDe = v => +v.arrivee.slice(5, 7) - 1;
 const baignade = (g, m) => !!g.climat.mer && g.climat.mer[m] >= 20 && g.climat.max[m] >= 24;
 
-// choix : {n, budget (total du groupe), confort: 0|1, local: "transport"|"voiture"}
+// choix : {fraisVisa: (ville) => euros par personne ou rien, n, budget (total du groupe), confort: 0|1, local: "transport"|"voiture"}
 function construire(v, g, acces, choix) {
   const { n, confort } = choix, jours = joursSurPlace(v), chambres = Math.ceil(n / 2), voitures = Math.ceil(n / 4);
   const postes = [["Vol", v.prix * n, `${n} × ${v.prix} €`]];
@@ -20,6 +20,8 @@ function construire(v, g, acces, choix) {
   postes.push(["Déplacements", choix.local === "voiture" ? g.voiture * voitures * Math.ceil(jours) : Math.round((g.transport * jours + g.aeroport) * n),
     choix.local === "voiture" ? `voiture à environ ${g.voiture} € par jour, essence en plus` : "aéroport et transports en commun"]);
   postes.push(["Repas", Math.round(g.repas[confort] * jours * n), `environ ${g.repas[confort]} € par jour et par personne`]);
+  const visa = choix.fraisVisa?.(v.vers);
+  if (visa) postes.push(["Visa", visa * n, `environ ${visa} € par personne`]);
   let total = postes.reduce((s, p) => s + p[1], 0);
   const base = total, lieux = [], maximum = Math.floor(jours * 2);
   for (const [nom, prix] of g.lieux) { // du plus au moins incontournable, tant que le budget le permet
@@ -59,6 +61,7 @@ else Promise.all([charger("donnees.json"), charger("guide.json")]).then(([d, gui
   f.mois.append(...[...new Set(vols.map(v => v.aller.slice(0, 7)))].sort().map(m => new Option(new Date(m + "-15T12:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), m)));
   for (const o of f.depart.options) o.textContent = o.textContent.replace("Marseille", villes[d.depart][0]);
 
+  let regleVisa = () => null;
   let gardes = []; try { gardes = JSON.parse(localStorage.getItem(CLE)) || []; } catch (e) { console.error(e); }
   function enregistrer() { try { localStorage.setItem(CLE, JSON.stringify(gardes)); } catch (e) { console.error(e); alert("Ce navigateur refuse d'enregistrer le voyage."); } }
 
@@ -79,6 +82,7 @@ else Promise.all([charger("donnees.json"), charger("guide.json")]).then(([d, gui
       el("div", { className: "haut" }, el("div", {}, el("h3", {}, villes[v.vers][0]), el("p", { className: "note" }, nomPays(villes[v.vers][1]))),
         el("div", {}, el("p", { className: "prix" }, euros(t.total)), el("p", { className: "note" }, n > 1 ? `pour ${n}, soit ${euros(t.total / n)} chacun` : "tout compris, estimé"))),
       el("div", {}, el("p", {}, dates(v)), el("p", { className: "note" }, `Depuis ${villes[v.de][0]} (${v.aeroDe}), ${texteEscales(v.escales).toLowerCase()}, ${d.compagnies[v.compagnie] || v.compagnie}`), meteo(v)),
+      ligneVisa(regleVisa(villes[v.vers][1]), v.aller),
       barres(t.postes, choix.budget),
       el("ul", { className: "postes" }, ...t.postes.map(([nom, prix, detail]) => el("li", {}, pastille(nom), el("span", {}, nom, el("small", {}, detail)), el("b", {}, (nom === "Vol" ? "" : "≈ ") + euros(prix))))),
       reste(choix.budget, t.total),
@@ -105,7 +109,7 @@ else Promise.all([charger("donnees.json"), charger("guide.json")]).then(([d, gui
 
   function afficher() {
     const n = Math.min(9, Math.max(1, Math.trunc(f.n.value) || 1)), budget = (+f.budget.value || 0) * (f.mode.value === "personne" ? n : 1);
-    const choix = { n, budget, confort: +f.confort.value, local: f.local.value, mois: f.mois.value, departs: f.depart.value === "un" ? [d.depart] : null,
+    const choix = { n, budget, fraisVisa: c => regleVisa(villes[c][1])?.frais?.prix, confort: +f.confort.value, local: f.local.value, mois: f.mois.value, departs: f.depart.value === "un" ? [d.depart] : null,
       duree: f.duree.value === "weekend" ? "weekend" : f.duree.value.split("-").map(Number), envies: [...document.querySelectorAll("input[name=envie]:checked")].map(i => i.value) };
     const { voyages, minimum } = proposer(vols, guide, acces, choix);
     $("titre").textContent = voyages.length ? `${pluriel(voyages.length, "voyage")} possible${voyages.length > 1 ? "s" : ""} avec ${euros(budget)}` : "Aucun voyage dans ce budget";
@@ -116,4 +120,5 @@ else Promise.all([charger("donnees.json"), charger("guide.json")]).then(([d, gui
   }
   $("f").addEventListener("input", afficher); $("f").addEventListener("submit", e => e.preventDefault());
   afficherGardes(); afficher();
+  champPasseport(afficher).then(r => { regleVisa = r; afficher(); }).catch(e => { console.error(e); $("passeport").closest("label").hidden = true; });
 }).catch(e => { console.error(e); $("titre").textContent = "Les prix ne sont pas disponibles pour le moment"; $("bilan").textContent = "Réessaie dans quelques minutes."; });

@@ -50,6 +50,8 @@
   <label class="champ">Confort<select name="confort"><option value="0">Économique<option value="1">Confort</select></label>
   <label class="champ">Sur place<select name="local"><option value="transport">Transports en commun<option value="voiture">Voiture de location</select></label>
   <label class="champ">Départ<select name="depart"><option value="tous">Marseille ou moins cher à côté<option value="un">Marseille seulement</select></label>
+  <label class="champ">Passeport<select id="passeport"><option value="">À choisir</select></label>
+  <label class="choix" hidden><input type="checkbox" id="titreSejour"> J'ai un titre de séjour français</label>
   <fieldset id="envies"><legend>Envie de</legend></fieldset>
 </form>
 <div class="contenu">
@@ -57,7 +59,7 @@
   <h2 id="titre" aria-live="polite">Chargement…</h2>
   <p class="note" id="bilan"></p>
   <ul id="propositions" class="voyages"></ul>
-  <p class="note">Le prix du vol a été relevé dans les dernières 48 h. L'hôtel, les repas, les transports et les visites sont des <b>estimations</b> à vérifier avant de réserver. Bagages non compris. Météo : moyennes 2023 à 2025, <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
+  <p class="note">Le prix du vol a été relevé dans les dernières 48 h. L'hôtel, les repas, les transports et les visites sont des <b>estimations</b> à vérifier avant de réserver. Bagages non compris. Météo : moyennes 2023 à 2025, <a href="https://open-meteo.com/">Open-Meteo</a>. Règles d'entrée : <a href="https://github.com/xpressmike/visa-matrix">visa-matrix</a> et <a href="https://github.com/Riedel-David/Visa-requirements">Visa-requirements</a>, d'après Wikipédia (CC BY-SA 4.0).</p>
 </div></div>
-<script src="commun.js"></script><script src="voyage.js"></script>
+<script src="commun.js"></script><script src="visa.js"></script><script src="voyage.js"></script>
 </body></html>

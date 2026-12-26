@@ -31,7 +31,11 @@
   <label class="champ">Durée du séjour<select name="duree"><option value="1-35">Toutes<option value="1-3">1 à 3 nuits<option value="4-6">4 à 6 nuits
     <option value="7-10">1 semaine (7 à 10)<option value="11-20">2 semaines (11 à 20)<option value="21-35">1 mois (21 à 35)</select></label>
   <label class="champ">Voyageurs<input name="voyageurs" type="number" min="1" max="9"></label>
+  <label class="champ">Passeport<select id="passeport"><option value="">À choisir</select></label>
+  <label class="choix" hidden><input type="checkbox" id="titreSejour"> J'ai un titre de séjour français</label>
   <div id="agenda" hidden></div>
+  <fieldset id="mesDeparts" class="aeroports" hidden><legend>Mes aéroports de départ</legend></fieldset>
+  <fieldset id="mesArrivees" class="aeroports" hidden><legend>Mes aéroports d'arrivée</legend></fieldset>
 </form>
 <datalist id="lieux"></datalist>
 <main>
@@ -52,13 +56,13 @@
     <button form="f" type="reset" class="discret">Tout effacer</button>
   </details>
   <section aria-live="polite">
-    <div class="tete"><div><h2 id="titre"></h2><p id="bilan" class="note"></p></div>
+    <div class="tete"><div><h2 id="titre"></h2><p id="bilan" class="note"></p><div id="visa"></div></div>
       <label class="champ">Trier par<select form="f" name="tri"><option value="prix">Prix le plus bas<option value="promo">Plus forte baisse<option value="duree">Trajet le plus court<option value="date">Départ le plus proche</select></label></div>
     <button id="retour" class="discret" hidden>← Toutes les destinations</button>
     <div id="aide" class="vide"></div><ul id="liste"></ul><button id="plus" class="discret" hidden>Afficher plus</button>
-  </section>
+  <p class="note">Règles d'entrée : <a href="https://github.com/xpressmike/visa-matrix">visa-matrix</a> et <a href="https://github.com/Riedel-David/Visa-requirements">Visa-requirements</a>, d'après Wikipédia (CC BY-SA 4.0).</p></section>
 </main></div>
-<script src="commun.js"></script>
+<script src="commun.js"></script><script src="visa.js"></script>
 <script>{
 const f = $("f").elements;
 const PAGE = 60, ALIAS = { DPS: ["bali"], PMI: ["majorque"], MAH: ["minorque"], TCI: ["tenerife"], HER: ["crete"], HNL: ["hawai"] };
@@ -69,7 +73,7 @@ const choix = (type, name, value, texte, nombre, checked = false) => {
 };
 const coches = name => [...document.querySelectorAll(`input[name=${name}]:checked`)].map(i => i.value);
 
-for (const n of ["rayonDe", "rayonVers"]) f[n].append(new Option("Non", 0), ...[100, 200, 300, 400].map(k => new Option(`Jusqu'à ${k} km`, k)));
+for (const n of ["rayonDe", "rayonVers"]) f[n].append(new Option("Non", 0), ...[100, 200, 300, 400].map(k => new Option(`Jusqu'à ${k} km`, k)), new Option("Je choisis mes aéroports", "choix"));
 $("escales").append(...[["9", "Peu importe"], ["0", "Direct seulement"], ["1", "1 escale maximum"], ["2", "2 escales maximum"]].map(([v, t]) => choix("radio", "escales", v, t, null, v === "9")));
 for (const n of ["heureAller", "heureRetour"]) $(n).append(...["Nuit, 0 h à 6 h", "Matin, 6 h à 12 h", "Après-midi, 12 h à 18 h", "Soir, 18 h à 24 h"].map((t, i) => choix("checkbox", n, i, t)));
 if (matchMedia("(max-width: 900px)").matches) document.querySelector(".filtres").open = false;
@@ -100,7 +104,42 @@ charger("donnees.json").then(d => {
   const parCie = {}; for (const v of vols) parCie[v.compagnie] = (parCie[v.compagnie] || 0) + 1;
   $("compagnies").append(...Object.entries(parCie).sort((a, b) => b[1] - a[1]).map(([c, n]) => choix("checkbox", "cie", c, nomCie(c), n)));
 
-  let limite = PAGE;
+  let limite = PAGE, regleVisa = null;
+  // Aéroports choisis à la main : cochés dans les deux panneaux, sinon le rayon en km s'applique
+  const pris = { de: new Set(), vers: new Set() }, manuel = n => f[n].value === "choix";
+  function panneau(id, cle, codes, aide) {
+    const centre = f.de.value, liste = [...codes].map(c => [c, Math.round(distance(villes[c], villes[centre]))]).sort((a, b) => a[1] - b[1]);
+    $(id).replaceChildren($(id).querySelector("legend"), el("p", { className: "note" }, aide), ...liste.map(([c, km]) => {
+      const i = el("input", { type: "checkbox", checked: pris[cle].has(c), onchange: () => { i.checked ? pris[cle].add(c) : pris[cle].delete(c); } });
+      return el("label", { className: "choix" }, i, nom(c), el("small", {}, `${km} km`));
+    }));
+  }
+  function panneaux() {
+    $("mesDeparts").hidden = !manuel("rayonDe"); $("mesArrivees").hidden = !manuel("rayonVers");
+    if (manuel("rayonDe")) panneau("mesDeparts", "de", d.departs, "Coche les villes d'où tu acceptes de partir. La distance est comptée depuis ton départ.");
+    if (manuel("rayonVers")) panneau("mesArrivees", "vers", pris.vers, "Écris une ville ou un pays dans Destination : il s'ajoute ici. Décoche ce que tu ne veux pas.");
+  }
+  function ajouterArrivee(lieu) {
+    for (const c of Object.keys(villes)) if (lieu.pays ? villes[c][1] === lieu.pays && nbVols[c] : c === lieu.ville) pris.vers.add(c);
+    f.vers.value = ""; panneaux();
+  }
+  const pres = (centre, km) => c => c === centre || (+km && distance(villes[c], villes[centre]) <= +km);
+  let kmDe = d.rayon, kmVers = 0;
+  f.rayonDe.addEventListener("input", () => {
+    if (manuel("rayonDe")) pris.de = new Set(d.departs.filter(pres(f.de.value, kmDe))); else kmDe = f.rayonDe.value;
+    panneaux();
+  });
+  f.rayonVers.addEventListener("input", () => {
+    const l = f.vers.value ? chercherLieu(simple(f.vers.value)) : [];
+    if (!manuel("rayonVers")) kmVers = f.rayonVers.value;
+    else { pris.vers.clear(); if (l.length === 1) { if (l[0].ville) for (const c of Object.keys(villes).filter(pres(l[0].ville, kmVers))) pris.vers.add(c); ajouterArrivee(l[0]); } }
+    panneaux();
+  });
+  f.de.addEventListener("input", () => { if (manuel("rayonDe")) pris.de.add(f.de.value); panneaux(); });
+  f.vers.addEventListener("change", () => {
+    const l = f.vers.value ? chercherLieu(simple(f.vers.value)) : [];
+    if (manuel("rayonVers") && l.length === 1) { ajouterArrivee(l[0]); relancer(); }
+  });
   const total = v => v.prix + v.nuits * f.hotel.value;
   const tris = { prix: (a, b) => total(a) - total(b), promo: (a, b) => (a.reference ? a.prix / a.reference : 9) - (b.reference ? b.prix / b.reference : 9) || total(a) - total(b),
     duree: (a, b) => (a.minutesAller + a.minutesRetour || 1e9) - (b.minutesAller + b.minutesRetour || 1e9), date: (a, b) => a.aller.localeCompare(b.aller) };
@@ -176,8 +215,8 @@ charger("donnees.json").then(d => {
 
   function filtrer(lieu, rayonVers = f.rayonVers.value) {
     const proche = (c, centre, rayon) => c === centre || (+rayon && distance(villes[c], villes[centre]) <= +rayon);
-    const departs = new Set(d.departs.filter(c => proche(c, f.de.value, f.rayonDe.value)));
-    const arrivees = lieu && new Set(Object.keys(villes).filter(c => lieu.pays ? villes[c][1] === lieu.pays : proche(c, lieu.ville, rayonVers)));
+    const departs = manuel("rayonDe") ? pris.de : new Set(d.departs.filter(c => proche(c, f.de.value, f.rayonDe.value)));
+    const arrivees = !lieu ? manuel("rayonVers") && pris.vers.size ? pris.vers : null : new Set(Object.keys(villes).filter(c => lieu.pays ? villes[c][1] === lieu.pays : proche(c, lieu.ville, rayonVers)));
     const [min, max] = f.duree.value.split("-").map(Number), escales = +coches("escales")[0];
     const cies = new Set(coches("cie")), hA = coches("heureAller"), hR = coches("heureRetour"), tranche = iso => String(Math.floor(iso.slice(11, 13) / 6));
     return vols.filter(v => departs.has(v.de) && (!arrivees || arrivees.has(v.vers)) && v.nuits >= min && v.nuits <= max && v.escales <= escales
@@ -212,16 +251,18 @@ charger("donnees.json").then(d => {
   function afficher() {
     const saisie = simple(f.vers.value), choixLieux = saisie ? chercherLieu(saisie) : [], lieu = choixLieux.length === 1 ? choixLieux[0] : null, partout = !lieu || lieu.pays;
     $("retour").hidden = !saisie;
-    f.rayonVers.disabled = !!partout;
+    for (const o of f.rayonVers.options) o.disabled = !!partout && +o.value > 0;
+    $("visa").replaceChildren();
+    if (lieu && regleVisa) $("visa").append(ligneVisa(regleVisa(lieu.pays || villes[lieu.ville][1])) || el("p", { className: "note" }, "Choisis ton passeport plus haut pour savoir s'il faut un visa."));
     if (saisie && !lieu) {
       $("titre").textContent = choixLieux.length ? "Quelle destination ?" : "Destination inconnue";
       $("bilan").textContent = choixLieux.length ? "Plusieurs lieux correspondent." : "Vérifie l'orthographe, ou essaie la grande ville ou le pays le plus proche.";
-      $("aide").replaceChildren(...choixLieux.map(l => el("button", { type: "button", className: "discret", onclick: () => { f.vers.value = l.texte; relancer(); } }, l.texte)));
+      $("aide").replaceChildren(...choixLieux.map(l => el("button", { type: "button", className: "discret", onclick: () => { f.vers.value = l.texte; if (manuel("rayonVers")) ajouterArrivee(l); relancer(); } }, l.texte)));
       $("plus").hidden = true; return $("liste").replaceChildren();
     }
     let tous = filtrer(lieu), voisins = 0;
     if (!tous.length && !partout) for (const km of [150, 300]) { // ville sans aucun prix : on propose les aéroports voisins
-      if (km > +f.rayonVers.value && (tous = filtrer(lieu, km)).length) { voisins = km; break; }
+      if (km > (+f.rayonVers.value || 0) && (tous = filtrer(lieu, km)).length) { voisins = km; break; }
     }
     const [trouves, ecart] = garderDates(tous);
     agenda(tous);
@@ -239,13 +280,14 @@ charger("donnees.json").then(d => {
     $("plus").hidden = cartes.length <= limite;
   }
   const relancer = () => { limite = PAGE; afficher(); };
-  const sansFiltres = () => { const { de, vers } = { de: f.de.value, vers: f.vers.value }; Object.assign(dates, { aller: null, retour: null, mois: null }); $("f").reset(); f.de.value = de; f.vers.value = vers; };
+  const sansFiltres = () => { const garde = ["de", "vers", ...["rayonDe", "rayonVers"].filter(manuel)].map(n => [n, f[n].value]); Object.assign(dates, { aller: null, retour: null, mois: null }); $("f").reset(); for (const [n, v] of garde) f[n].value = v; };
   $("dates").onclick = () => { $("agenda").hidden = !$("agenda").hidden; if (dates.aller || dates.mois) moisVu = (dates.aller || dates.mois).slice(0, 7); afficher(); };
   document.addEventListener("input", relancer);
-  $("f").addEventListener("reset", () => { Object.assign(dates, { aller: null, retour: null, mois: null }); setTimeout(relancer); });
+  $("f").addEventListener("reset", () => { Object.assign(dates, { aller: null, retour: null, mois: null }); setTimeout(() => { panneaux(); relancer(); }); });
   $("f").addEventListener("submit", e => e.preventDefault());
   $("plus").onclick = () => { limite += PAGE; afficher(); };
   $("retour").onclick = () => { f.vers.value = ""; relancer(); };
   afficher();
+  champPasseport(relancer).then(r => { regleVisa = r; relancer(); }).catch(e => { console.error(e); $("passeport").closest("label").hidden = true; });
 }).catch(e => { console.error(e); $("maj").textContent = "Les prix ne sont pas disponibles pour le moment. Réessaie dans quelques minutes."; });
 }</script></body></html>

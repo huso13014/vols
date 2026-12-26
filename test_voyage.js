@@ -22,4 +22,11 @@ assert.equal(cher.voyages.length, 0); assert.equal(cher.minimum.base, 360);
 assert.equal(proposer([vol()], guide, {}, { ...choix, envies: ["plage"] }).voyages.length, 0); // mer trop froide en mars
 assert.equal(proposer([vol({ vers: "XXX" })], guide, {}, choix).minimum, null);
 for (const [code, g] of Object.entries(JSON.parse(require("node:fs").readFileSync("docs/guide.json", "utf8")))) assert(g.lieux.length && g.hotel[0] < g.hotel[1] && g.climat.max.length === 12, code);
+assert.equal(construire(vol(), guide.OPO, 0, { ...choix, fraisVisa: () => 20 }).base, 400);
+
+const { visaPour } = require("./docs/visa.js"), visas = JSON.parse(require("node:fs").readFileSync("docs/visas.json", "utf8")), type = (...a) => visaPour(visas, ...a)?.type;
+assert.equal(type("", "GB"), undefined);
+for (const [passeport, pays, titre, attendu] of [["FR", "ES", false, "F"], ["FR", "DK", false, "F"], ["FR", "RE", false, "F"], ["FR", "GB", false, "T"], ["FR", "US", false, "T"], ["FR", "CA", false, "T"],
+  ["FR", "MA", false, "F"], ["FR", "DZ", false, "R"], ["DZ", "ES", false, "R"], ["DZ", "ES", true, "F"], ["DZ", "GB", true, "R"], ["DZ", "IE", true, "R"], ["FR", "NY", false, "?"]]) assert.equal(type(passeport, pays, titre), attendu, passeport + pays);
+assert.equal(visaPour(visas, "FR", "GB").frais.prix, 23); assert.equal(visaPour(visas, "TR", "DZ").frais, null); // tarif connu seulement pour un passeport français
 console.log("OK");
