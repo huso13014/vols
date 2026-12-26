@@ -7,10 +7,11 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from html import escape
-from math import asin, cos, radians, sin, sqrt
+from math import asin, cos, isfinite, radians, sin, sqrt
 from pathlib import Path
 from statistics import median
-from time import sleep
+from threading import Lock
+from time import monotonic, sleep
 from unicodedata import combining, normalize
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -73,6 +74,27 @@ HISTORIQUE = Path("historique.json")
 DONNEES = Path("docs/donnees.json")
 
 
+class RateLimiter:
+    """Espace les départs de requêtes entre tous les threads du processus."""
+    def __init__(self, max_par_minute):
+        if max_par_minute <= 0:
+            raise ValueError("max_par_minute doit être positif")
+        self.intervalle = 60 / max_par_minute
+        self.lock = Lock()
+        self.prochain = 0.0
+
+    def attendre(self):
+        with self.lock:
+            maintenant = monotonic()
+            delai = max(0, self.prochain - maintenant)
+            self.prochain = max(maintenant, self.prochain) + self.intervalle
+        if delai:
+            sleep(delai)
+
+
+LIMITATEUR = RateLimiter(540)  # marge sous la limite annoncée de 600 requêtes/minute
+
+
 def get_json(url, headers=None, data=None, attempts=4, label=None):
     """Appelle une API JSON avec retries limités aux erreurs transitoires."""
     if attempts < 1:
@@ -92,11 +114,20 @@ def get_json(url, headers=None, data=None, attempts=4, label=None):
 
 
 def charger_villes():
-    """{code: [nom, pays, latitude, longitude]} pour les villes qui ont un aéroport."""
-    return {v["code"]: [v["name"] or v["name_translations"].get("en") or v["code"], v["country_code"],
-                        v["coordinates"]["lat"], v["coordinates"]["lon"]]
-            for v in get_json("https://api.travelpayouts.com/data/fr/cities.json")
-            if v["has_flightable_airport"] and v["coordinates"]}
+    """{code: [nom, pays, latitude, longitude]} pour les villes exploitables et valides."""
+    villes = {}
+    for v in get_json("https://api.travelpayouts.com/data/fr/cities.json"):
+        if not isinstance(v, dict) or not v.get("has_flightable_airport"):
+            continue
+        code, coordonnees = v.get("code"), v.get("coordinates") or {}
+        nom = v.get("name") or (v.get("name_translations") or {}).get("en") or code
+        try:
+            lat, lon = float(coordonnees["lat"]), float(coordonnees["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if code and nom and -90 <= lat <= 90 and -180 <= lon <= 180:
+            villes[code] = [nom, v.get("country_code") or "", lat, lon]
+    return villes
 
 
 def distance_km(a, b):
@@ -116,13 +147,13 @@ def premiers_du_mois(jour):
 
 
 def chercher_page(depart, mois, unique, token):
-    sleep(0.5)  # avec 5 requêtes en parallèle, reste sous la limite de 600 par minute
+    LIMITATEUR.attendre()  # limite globale des départs de requêtes entre les threads
     params = {"origin": depart, "departure_at": mois[:7], "currency": "eur", "one_way": "false",
               "sorting": "price", "limit": 1000, "unique": unique}
     rep = get_json("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urlencode(params),
                    {"X-Access-Token": token}, label=f"Travelpayouts — {depart}, {mois}")
-    if not rep.get("success"):
-        raise RuntimeError(f"Réponse inattendue de l'API pour {depart} : {rep}")
+    if not isinstance(rep, dict) or not rep.get("success") or not isinstance(rep.get("data"), list):
+        raise RuntimeError(f"Réponse inattendue de l'API pour {depart} ({mois})")
     return rep["data"]
 
 
@@ -133,23 +164,38 @@ def chercher_vols(departs, mois, token):
         return [v for lot in pool.map(lambda a: chercher_page(*a), demandes) for v in lot]
 
 
+def nombre_positif(valeur):
+    return isinstance(valeur, (int, float)) and not isinstance(valeur, bool) and isfinite(valeur) and valeur >= 0
+
+
 def lire_vol(v, villes, jour):
-    """Convertit un vol de l'API, ou None s'il est inutilisable."""
-    if not v.get("return_at") or v["origin"] not in villes or v["destination"] not in villes:
+    """Convertit un vol de l'API, ou None s'il est incomplet ou invalide."""
+    try:
+        if not isinstance(v, dict) or not v.get("return_at") or v["origin"] not in villes or v["destination"] not in villes:
+            return None
+        aller, retour = datetime.fromisoformat(v["departure_at"]), datetime.fromisoformat(v["return_at"])
+        duree_aller, duree_retour = v.get("duration_to") or 0, v.get("duration_back") or 0
+        if not nombre_positif(duree_aller) or not nombre_positif(duree_retour):
+            return None
+        # le retour part de la destination : son fuseau donne la date d'arrivée locale, donc le début de l'hôtel
+        arrivee = (aller + timedelta(minutes=duree_aller)).astimezone(retour.tzinfo).date()
+        nuits = (retour.date() - arrivee).days
+        tranche = next((mini for mini, maxi in DUREES if mini <= nuits <= maxi), None)
+        if tranche is None or aller.date() < jour or not nombre_positif(v["price"]):
+            return None
+        escales_aller, escales_retour = v["transfers"], v["return_transfers"]
+        if any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in (escales_aller, escales_retour)):
+            return None
+        if not all(isinstance(v[c], str) and v[c] for c in ("origin_airport", "destination_airport", "airline")):
+            return None
+        return {"cle": f'{v["origin"]}-{v["destination"]}-{tranche}', "de": v["origin"], "vers": v["destination"],
+                "aeroDe": v["origin_airport"], "aeroVers": v["destination_airport"],
+                "aller": f"{aller:%Y-%m-%dT%H:%M}", "arrivee": arrivee.isoformat(), "retour": f"{retour:%Y-%m-%dT%H:%M}",
+                "nuits": nuits, "escalesAller": escales_aller, "escalesRetour": escales_retour,
+                "minutesAller": duree_aller, "minutesRetour": duree_retour,
+                "compagnie": v["airline"], "prix": v["price"], "reference": None, "source": None}
+    except (KeyError, TypeError, ValueError, OverflowError):
         return None
-    aller, retour = datetime.fromisoformat(v["departure_at"]), datetime.fromisoformat(v["return_at"])
-    # le retour part de la destination : son fuseau donne la date d'arrivée locale, donc le début de l'hôtel
-    arrivee = (aller + timedelta(minutes=v.get("duration_to") or 0)).astimezone(retour.tzinfo).date()
-    nuits = (retour.date() - arrivee).days
-    tranche = next((mini for mini, maxi in DUREES if mini <= nuits <= maxi), None)
-    if tranche is None or aller.date() < jour:
-        return None
-    return {"cle": f'{v["origin"]}-{v["destination"]}-{tranche}', "de": v["origin"], "vers": v["destination"],
-            "aeroDe": v["origin_airport"], "aeroVers": v["destination_airport"],
-            "aller": f"{aller:%Y-%m-%dT%H:%M}", "arrivee": arrivee.isoformat(), "retour": f"{retour:%Y-%m-%dT%H:%M}",
-            "nuits": nuits, "escalesAller": v["transfers"], "escalesRetour": v["return_transfers"],
-            "minutesAller": v.get("duration_to") or 0, "minutesRetour": v.get("duration_back") or 0,
-            "compagnie": v["airline"], "prix": v["price"], "reference": None, "source": None}
 
 
 def lire_vols(bruts, villes, jour):
@@ -346,16 +392,42 @@ def lire_commandes():
     return change
 
 
+def noms_api(donnees):
+    """Extrait les noms exploitables d'une liste API, en ignorant les entrées incomplètes."""
+    resultat = {}
+    for item in donnees:
+        if not isinstance(item, dict) or not item.get("code"):
+            continue
+        code = item["code"]
+        resultat[code] = item.get("name") or (item.get("name_translations") or {}).get("en") or code
+    return resultat
+
+
+def charger_etat():
+    """Charge l'historique sans écraser un fichier invalide."""
+    if not HISTORIQUE.exists():
+        return {"prix": {}, "alertes": {}}
+    try:
+        etat = json.loads(HISTORIQUE.read_text("utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"Historique illisible : {e}") from e
+    if not isinstance(etat, dict):
+        raise ValueError("Historique invalide : objet JSON attendu")
+    etat.setdefault("prix", {})
+    etat.setdefault("alertes", {})
+    if not isinstance(etat["prix"], dict) or not isinstance(etat["alertes"], dict):
+        raise ValueError("Historique invalide : prix et alertes doivent être des objets")
+    return etat
+
+
 def main():
     validate_reglages(R)
     jour = date.today()
-    etat = (json.loads(HISTORIQUE.read_text("utf-8")) if HISTORIQUE.exists()
-            else {"prix": {}, "alertes": {}})
+    etat = charger_etat()
     villes = charger_villes()
     validate_reglages(R, villes)
-    compagnies = {c["code"]: c["name"] or c["name_translations"].get("en") or c["code"]
-                  for c in get_json("https://api.travelpayouts.com/data/en/airlines.json")}
-    pays = {p["code"]: p["name"] for p in get_json("https://api.travelpayouts.com/data/fr/countries.json")}
+    compagnies = noms_api(get_json("https://api.travelpayouts.com/data/en/airlines.json"))
+    pays = noms_api(get_json("https://api.travelpayouts.com/data/fr/countries.json"))
     departs = departs_proches(villes)
     bruts = chercher_vols(departs, premiers_du_mois(jour), os.environ["TRAVELPAYOUTS_TOKEN"])
     vols = lire_vols(bruts, villes, jour)

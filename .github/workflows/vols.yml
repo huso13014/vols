@@ -43,3 +43,10 @@ jobs:
           git add reglages.json docs
           [ ! -f historique.json ] || git add historique.json
           git diff --cached --quiet || { git commit -m "Relevé des prix" && git push; }
+      - name: Notifier un échec
+        if: failure()
+        continue-on-error: true
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 notify_failure.py
