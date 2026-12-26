@@ -5,7 +5,7 @@
   "rayon": 400,
   "baisse": 40,
   "voyageurs": 2,
-  "mois": 6,
+  "mois": 12,
   "alertes": 3,
   "escales": 2,
   "prixmax": 1500,

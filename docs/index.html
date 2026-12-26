@@ -25,6 +25,24 @@ header p { margin-top: 8px; max-width: 34rem; font-size: 1.1rem; }
 .champ { display: block; font-size: .92rem; color: var(--doux); }
 .champ :is(input, select) { display: block; width: 100%; height: 46px; margin-top: 4px; padding: 0 12px; font: 600 1rem Gabarito, system-ui, sans-serif;
   color: var(--encre); background: var(--fond); border: 1px solid var(--bord); border-radius: 10px; }
+.dates { grid-column: span 2; }
+#dates { display: block; width: 100%; height: 46px; margin-top: 4px; padding: 0 12px; text-align: left; font-weight: 600; color: var(--encre); background: var(--fond); border: 1px solid var(--bord); }
+#agenda { grid-column: 1 / -1; border-top: 1px solid var(--bord); padding-top: 14px; }
+.barre { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .barre p { flex: 1 1 260px; }
+.mois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; margin-top: 14px; }
+.mois h3 { display: flex; justify-content: space-between; align-items: center; font-size: 1.15rem; }
+.annee { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+.annee button { min-height: 52px; padding: 4px 2px; line-height: 1.2; color: var(--encre); background: none; border: 1px solid var(--bord); font-weight: 600; } .annee small { display: block; font-size: .85rem; font-weight: 400; }
+.annee .bas { background: var(--promo); color: #0c2b36; } .annee [aria-current=true] { outline: 2px solid var(--mer); }
+.jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; margin-top: 6px; }
+.jours button { padding: 4px 0; min-height: 50px; line-height: 1.2; color: var(--encre); background: none; border: 1px solid transparent; font-weight: 600; }
+.jours button small { display: block; font-size: .82rem; font-weight: 400; color: var(--doux); min-height: 1.2em; }
+.jours button:hover:enabled { border-color: var(--mer); } .jours button:disabled { opacity: .35; cursor: default; }
+.jours .bas { background: var(--promo); color: #0c2b36; } .jours .bas small { color: #0c2b36; font-weight: 700; }
+.jours button.pris, .jours button.pris small { background: var(--action); color: #fff; }
+.jours .entre { background: light-dark(#dff1f2, #1d4653); }
+.vide { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; align-items: center; }
+.vide a { display: inline-grid; place-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--bord); color: var(--mer); font-weight: 700; text-decoration: none; }
 .champ input::placeholder { color: var(--doux); font-weight: 400; opacity: 1; }
 :focus-visible { outline: 3px solid var(--mer); outline-offset: 2px; }
 
@@ -62,6 +80,7 @@ button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; curso
 [hidden] { display: none !important; }
 
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); gap: 16px; } .recherche { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .annee { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mois { grid-template-columns: minmax(0, 1fr); } .mois > :nth-child(2) { display: none; } }
 @media (max-width: 560px) { .recherche { padding: 16px; gap: 12px 10px; } .large { grid-column: 1 / -1; }
   .vol { grid-template-columns: minmax(0, 1fr); } .achat { border-left: 0; border-top: 2px dashed var(--bord); } .trajets { padding: 16px; } .tete .champ { width: 100%; } }
 </style></head><body>
@@ -87,11 +106,11 @@ button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; curso
   <label class="champ">Aéroports autour<select name="rayonDe"></select></label>
   <label class="champ">Destination<input name="vers" list="lieux" placeholder="Partout, ville ou pays" autocomplete="off"></label>
   <label class="champ">Aéroports autour<select name="rayonVers"></select></label>
-  <label class="champ">Partir après le<input name="apres" type="date"></label>
-  <label class="champ">Rentrer avant le<input name="avant" type="date"></label>
+  <div class="champ dates">Dates<button type="button" id="dates" aria-expanded="false" aria-controls="agenda">Toutes les dates</button></div>
   <label class="champ">Durée du séjour<select name="duree"><option value="1-35">Toutes<option value="1-3">1 à 3 nuits<option value="4-6">4 à 6 nuits
     <option value="7-10">1 semaine (7 à 10)<option value="11-20">2 semaines (11 à 20)<option value="21-35">1 mois (21 à 35)</select></label>
   <label class="champ">Voyageurs<input name="voyageurs" type="number" min="1" max="9"></label>
+  <div id="agenda" hidden></div>
 </form>
 <datalist id="lieux"></datalist>
 <main>
@@ -115,7 +134,7 @@ button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; curso
     <div class="tete"><div><h2 id="titre"></h2><p id="bilan" class="note"></p></div>
       <label class="champ">Trier par<select form="f" name="tri"><option value="prix">Prix le plus bas<option value="promo">Plus forte baisse<option value="duree">Trajet le plus court<option value="date">Départ le plus proche</select></label></div>
     <button id="retour" class="discret" hidden>← Toutes les destinations</button>
-    <ul id="liste"></ul><button id="plus" class="discret" hidden>Afficher plus</button>
+    <div id="aide" class="vide"></div><ul id="liste"></ul><button id="plus" class="discret" hidden>Afficher plus</button>
   </section>
 </main></div>
 <script>{
@@ -127,7 +146,7 @@ const temps = m => m ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0"
 const pluriel = (n, mot) => `${n.toLocaleString("fr-FR")} ${mot}${n > 1 ? "s" : ""}`;
 const texteEscales = n => n ? pluriel(n, "escale") : "Direct";
 const nomPays = (d => c => { try { return d.of(c); } catch { return c; } })(new Intl.DisplayNames("fr", { type: "region" }));
-const PAGE = 60;
+const PAGE = 60, ALIAS = { DPS: ["bali"], PMI: ["majorque"], MAH: ["minorque"], TCI: ["tenerife"], HER: ["crete"], HNL: ["hawai"] };
 
 function el(tag, props, ...enfants) { const e = Object.assign(document.createElement(tag), props); e.append(...enfants.filter(x => x != null)); return e; }
 function distance(a, b) {
@@ -154,14 +173,16 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
   const vols = d.vols.map(l => { const v = Object.fromEntries(d.champs.map((c, i) => [c, l[i]])); v.escales = Math.max(v.escalesAller, v.escalesRetour); return v; });
   const nom = c => `${villes[c][0]} (${c})`, nomCie = c => compagnies[c] || c;
 
-  const lieux = {}; // texte saisi -> {ville} ou {pays}
-  for (const c in villes) {
-    const n = simple(villes[c][0]);
-    lieux[simple(nom(c))] = { ville: c };
-    lieux[n] = n in lieux ? null : { ville: c }; // nom porté par plusieurs villes : il faut choisir dans la liste
-  }
+  const nbVols = {}; for (const v of vols) for (const k of [v.vers, "pays " + villes[v.vers][1]]) nbVols[k] = (nbVols[k] || 0) + 1;
   const pays = [...new Set(vols.map(v => villes[v.vers][1]))];
-  for (const p of pays) lieux[simple(nomPays(p))] = { pays: p };
+  const lieux = [...pays.map(p => ({ pays: p, texte: nomPays(p), noms: [simple(nomPays(p))], n: 1e6 + nbVols["pays " + p] })),
+    ...Object.keys(villes).map(c => ({ ville: c, texte: nom(c), noms: [simple(villes[c][0]), simple(nom(c)), ...(ALIAS[c] || [])], n: nbVols[c] || 0 }))].sort((a, b) => b.n - a.n);
+  function chercherLieu(saisie) { // exact, sinon début, sinon contenu ; à nom égal, la destination qui a le plus de vols
+    const exact = lieux.find(l => l.noms.includes(saisie));
+    if (exact) return [exact];
+    const debut = lieux.filter(l => l.noms.some(n => n.startsWith(saisie)));
+    return (debut.length || saisie.length < 3 ? debut : lieux.filter(l => l.noms.some(n => n.includes(saisie)))).slice(0, 8);
+  }
   $("lieux").append(...pays.map(nomPays).sort((a, b) => a.localeCompare(b, "fr")).concat(Object.keys(villes).map(nom)).map(t => new Option(simple(t), t)));
 
   $("maj").textContent = `Prix aller-retour par personne, relevés le ${new Date(d.maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Ils bougent vite : vérifie avant de réserver.`;
@@ -179,6 +200,74 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
     duree: (a, b) => (a.minutesAller + a.minutesRetour || 1e9) - (b.minutesAller + b.minutesRetour || 1e9), date: (a, b) => a.aller.localeCompare(b.aller) };
   const promo = v => v.reference ? el("span", { className: "promo", title: v.source === "trajet" ? "Par rapport au prix habituel de ce trajet" : "Par rapport au prix médian vers cette ville" }, `-${Math.round(100 - 100 * v.prix / v.reference)} %, ${v.source === "trajet" ? "d'habitude" : "médiane"} ${euros(v.reference)}`) : null;
 
+  const dates = { aller: null, retour: null, mois: null }, ajd = new Date().toLocaleDateString("sv");
+  const ajouter = (iso, n) => { const x = new Date(iso + "T12:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const decaler = (m, n) => { const x = new Date(m + "-15T12:00Z"); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 7); };
+  const nomMois = m => new Date(m + "-15T12:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  let moisVu = ajd.slice(0, 7);
+
+  // Rien aux dates exactes : on élargit peu à peu plutôt que d'afficher une page vide
+  function garderDates(liste) {
+    if (dates.mois) return [liste.filter(v => v.aller.startsWith(dates.mois)), 0];
+    if (!dates.aller) return [liste, 0];
+    for (const ecart of [0, 1, 3, 7, 15]) {
+      const dans = (iso, centre) => !centre || (iso.slice(0, 10) >= ajouter(centre, -ecart) && iso.slice(0, 10) <= ajouter(centre, ecart));
+      const r = liste.filter(v => dans(v.aller, dates.aller) && dans(v.retour, dates.retour));
+      if (r.length) return [r, ecart];
+    }
+    return [[], 0];
+  }
+  function choisirJour(iso) {
+    if (dates.aller && !dates.retour && iso > dates.aller) { dates.retour = iso; $("agenda").hidden = true; }
+    else Object.assign(dates, { aller: iso, retour: null });
+    dates.mois = null; relancer();
+  }
+  function agenda(liste) {
+    $("dates").textContent = dates.mois ? nomMois(dates.mois) : !dates.aller ? "Toutes les dates" : jour(dates.aller) + (dates.retour ? " → " + jour(dates.retour) : ", retour libre");
+    $("dates").setAttribute("aria-expanded", !$("agenda").hidden);
+    if ($("agenda").hidden) return;
+    const retour = dates.aller && !dates.retour, prix = {};
+    for (const v of liste) {
+      if (retour && !v.aller.startsWith(dates.aller)) continue;
+      const j = (retour ? v.retour : v.aller).slice(0, 10); prix[j] = Math.min(total(v), prix[j] ?? Infinity);
+    }
+    const tries = Object.values(prix).sort((a, b) => a - b), seuil = tries[Math.floor(tries.length / 4)];
+    const bouton = (texte, onclick, props = {}) => el("button", { type: "button", className: "discret", onclick, ...props }, texte);
+    const minMois = m => Math.min(...Object.keys(prix).filter(j => j.startsWith(m)).map(j => prix[j]));
+    const annee = Array.from({ length: 12 }, (_, i) => decaler(ajd.slice(0, 7), i)), minAnnee = Math.min(...annee.map(minMois));
+    const blocMois = m => {
+      const nb = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), decalage = (new Date(m + "-01T12:00").getDay() + 6) % 7;
+      const min = minMois(m);
+      return el("div", {}, el("h3", {}, nomMois(m), retour ? null : bouton("Tout le mois", () => { Object.assign(dates, { aller: null, retour: null, mois: m }); $("agenda").hidden = true; relancer(); })),
+        el("p", { className: "note" }, min < Infinity ? `Dès ${euros(min)}` : "Aucun prix relevé"),
+        el("div", { className: "jours" }, ...["lu", "ma", "me", "je", "ve", "sa", "di"].map(t => el("span", { className: "note" }, t)), ...Array.from({ length: decalage }, () => el("span")),
+          ...Array.from({ length: nb }, (_, i) => {
+            const j = `${m}-${String(i + 1).padStart(2, "0")}`, p = prix[j];
+            const classe = j === dates.aller || j === dates.retour ? "pris" : dates.retour && j > dates.aller && j < dates.retour ? "entre" : p <= seuil ? "bas" : "";
+            const b = bouton(i + 1, () => choisirJour(j), { className: classe, disabled: j < ajd }); b.append(el("small", {}, p ? euros(p) : ""));
+            b.setAttribute("aria-label", jour(j) + (p ? ", " + euros(p) : ", pas de prix relevé")); return b;
+          })));
+    };
+    $("agenda").replaceChildren(el("div", { className: "barre" },
+      el("p", {}, retour ? `Départ le ${jour(dates.aller)}. Choisis le retour, ou ferme pour le laisser libre.` : "Choisis le départ. Chaque jour montre l'aller-retour le moins cher relevé, en jaune les plus bas."),
+      bouton("←", () => { moisVu = decaler(moisVu, -1); afficher(); }, { disabled: moisVu <= ajd.slice(0, 7), ariaLabel: "Mois précédent" }),
+      bouton("→", () => { moisVu = decaler(moisVu, 1); afficher(); }, { disabled: moisVu >= decaler(ajd.slice(0, 7), 11), ariaLabel: "Mois suivant" }),
+      bouton("Effacer", () => { Object.assign(dates, { aller: null, retour: null, mois: null }); relancer(); }), bouton("Fermer", () => { $("agenda").hidden = true; afficher(); })),
+      el("div", { className: "annee" }, ...annee.map(m => {
+        const min = minMois(m), b = bouton(new Date(m + "-15T12:00").toLocaleDateString("fr-FR", { month: "short" }), () => { moisVu = m; afficher(); }, { className: min < Infinity && min <= minAnnee * 1.1 ? "bas" : "" });
+        b.append(el("small", {}, min < Infinity ? euros(min) : "–")); b.setAttribute("aria-current", m === moisVu); return b;
+      })),
+      el("div", { className: "mois" }, blocMois(moisVu), blocMois(decaler(moisVu, 1))));
+  }
+  function liensDirects(ville) { // recherche complète ailleurs, avec l'aéroport le plus courant de chaque ville
+    const courant = (c, k, a) => { const n = {}; for (const v of vols) if (v[k] === c) n[v[a]] = (n[v[a]] || 0) + 1; return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || c; };
+    const de = courant(f.de.value, "de", "aeroDe"), vers = courant(ville, "vers", "aeroVers"), court = iso => iso.slice(2).replaceAll("-", "");
+    const aller = dates.aller || (dates.mois ? [dates.mois + "-10", ajd].sort()[1] : ajouter(ajd, 30)), retour = dates.retour || ajouter(aller, +f.duree.value.split("-")[0] > 1 ? +f.duree.value.split("-")[0] : 7);
+    return [lien("Google Flights", "https://www.google.com/travel/flights", { tfs: tfs({ aller, retour, aeroDe: de, aeroVers: vers }, voyageurs()), curr: "EUR", hl: "fr" }),
+      lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${de.toLowerCase()}/${vers.toLowerCase()}/${court(aller)}/${court(retour)}/`, { adultsv2: voyageurs() })];
+  }
+  const voyageurs = () => Math.min(9, Math.max(1, Math.trunc(f.voyageurs.value) || 1));
+
   function filtrer(lieu) {
     const proche = (c, centre, rayon) => c === centre || (+rayon && distance(villes[c], villes[centre]) <= +rayon);
     const departs = new Set(d.departs.filter(c => proche(c, f.de.value, f.rayonDe.value)));
@@ -186,7 +275,6 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
     const [min, max] = f.duree.value.split("-").map(Number), escales = +coches("escales")[0];
     const cies = new Set(coches("cie")), hA = coches("heureAller"), hR = coches("heureRetour"), tranche = iso => String(Math.floor(iso.slice(11, 13) / 6));
     return vols.filter(v => departs.has(v.de) && (!arrivees || arrivees.has(v.vers)) && v.nuits >= min && v.nuits <= max && v.escales <= escales
-      && (!f.apres.value || v.aller.slice(0, 10) >= f.apres.value) && (!f.avant.value || v.retour.slice(0, 10) <= f.avant.value)
       && (!f.budget.value || total(v) <= +f.budget.value) && (!f.trajet.value || (v.minutesAller && Math.max(v.minutesAller, v.minutesRetour) <= +f.trajet.value))
       && (!hA.length || hA.includes(tranche(v.aller))) && (!hR.length || hR.includes(tranche(v.retour)))
       && (!cies.size || cies.has(v.compagnie)) && (!f.promo.checked || v.reference)).sort(tris[f.tri.value]);
@@ -208,7 +296,7 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
       .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   }
   function carteVol(v) {
-    const n = Math.min(9, Math.max(1, Math.trunc(f.voyageurs.value) || 1)), court = iso => iso.slice(2, 10).replaceAll("-", "");
+    const n = voyageurs(), court = iso => iso.slice(2, 10).replaceAll("-", "");
     const nflt = [f.etoiles.value && [1, 2, 3, 4, 5].filter(e => e >= f.etoiles.value).map(e => "class=" + e).join(";"), f.note.value && "review_score=" + f.note.value,
       f.dejeuner.checked && "mealplan=1", f.annulation.checked && "fc=2"].filter(Boolean).join(";");
     return el("li", { className: "vol" },
@@ -221,28 +309,35 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
         lien("Hôtels", "https://www.booking.com/searchresults.fr.html", { ss: `${villes[v.vers][0]}, ${nomPays(villes[v.vers][1])}`, checkin: v.arrivee, checkout: v.retour.slice(0, 10), group_adults: n, no_rooms: 1, order: "price", ...(nflt && { nflt }) })));
   }
   function afficher() {
-    const saisie = simple(f.vers.value), lieu = lieux[saisie], partout = !lieu || lieu.pays;
+    const saisie = simple(f.vers.value), choixLieux = saisie ? chercherLieu(saisie) : [], lieu = choixLieux.length === 1 ? choixLieux[0] : null, partout = !lieu || lieu.pays;
     $("retour").hidden = !saisie;
     f.rayonVers.disabled = !!partout;
     if (saisie && !lieu) {
-      $("titre").textContent = "Quelle destination ?"; $("bilan").textContent = "Choisis une ville ou un pays dans la liste proposée.";
+      $("titre").textContent = choixLieux.length ? "Quelle destination ?" : "Destination inconnue";
+      $("bilan").textContent = choixLieux.length ? "Plusieurs lieux correspondent." : "Vérifie l'orthographe, ou essaie la grande ville ou le pays le plus proche.";
+      $("aide").replaceChildren(...choixLieux.map(l => el("button", { type: "button", className: "discret", onclick: () => { f.vers.value = l.texte; relancer(); } }, l.texte)));
       $("plus").hidden = true; return $("liste").replaceChildren();
     }
-    const trouves = filtrer(lieu);
+    const tous = filtrer(lieu), [trouves, ecart] = garderDates(tous);
+    agenda(tous);
     let cartes = trouves;
     if (partout) { // une carte par ville, avec son meilleur vol selon le tri
       const m = new Map(); for (const v of trouves) m.has(v.vers) ? m.get(v.vers)[1]++ : m.set(v.vers, [v, 1]);
       cartes = [...m.values()];
     }
     $("titre").textContent = !trouves.length ? "Aucun vol relevé" : partout ? pluriel(cartes.length, "destination") + (lieu ? ` : ${nomPays(lieu.pays)}` : "") : `${pluriel(trouves.length, "vol")} vers ${villes[lieu.ville][0]}` + (+f.rayonVers.value ? " et autour" : "");
-    $("bilan").textContent = !trouves.length ? "Élargis les dates, la durée, les escales ou la distance." : +f.hotel.value ? "Total estimé par personne, vol et hôtel." : "Prix du vol aller-retour par personne.";
+    $("bilan").textContent = !trouves.length ? "Mes relevés n'ont rien avec ces critères, mais il existe peut-être des vols." : (ecart ? `Rien aux dates exactes : voici les vols à ${ecart} jour${ecart > 1 ? "s" : ""} près. ` : "") + (+f.hotel.value ? "Total estimé par personne, vol et hôtel." : "Prix du vol aller-retour par personne.");
+    $("aide").replaceChildren(...(trouves.length ? [] : [el("button", { type: "button", className: "discret", onclick: sansFiltres }, "Enlever les filtres")]),
+      ...(partout ? [] : [el("span", {}, "Voir tous les vols en direct :"), ...liensDirects(lieu.ville)]));
     $("liste").className = partout ? "villes" : "";
     $("liste").replaceChildren(...cartes.slice(0, limite).map(partout ? carteVille : carteVol));
     $("plus").hidden = cartes.length <= limite;
   }
   const relancer = () => { limite = PAGE; afficher(); };
+  const sansFiltres = () => { const { de, vers } = { de: f.de.value, vers: f.vers.value }; Object.assign(dates, { aller: null, retour: null, mois: null }); $("f").reset(); f.de.value = de; f.vers.value = vers; };
+  $("dates").onclick = () => { $("agenda").hidden = !$("agenda").hidden; if (dates.aller || dates.mois) moisVu = (dates.aller || dates.mois).slice(0, 7); afficher(); };
   document.addEventListener("input", relancer);
-  $("f").addEventListener("reset", () => setTimeout(relancer));
+  $("f").addEventListener("reset", () => { Object.assign(dates, { aller: null, retour: null, mois: null }); setTimeout(relancer); });
   $("f").addEventListener("submit", e => e.preventDefault());
   $("plus").onclick = () => { limite += PAGE; afficher(); };
   $("retour").onclick = () => { f.vers.value = ""; relancer(); };
