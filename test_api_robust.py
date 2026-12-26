@@ -46,6 +46,7 @@ class TestAPIRobust(unittest.TestCase):
         with patch("vols.get_json", side_effect=faux_get_json), patch("vols.LIMITATEUR.attendre"):
             vols.chercher_page("PAR", "2027-03-01", "true", "jeton", aller_simple=True)
         self.assertIn("one_way=true", urls[0])
+        self.assertIn("show_to_affiliates=false", urls[0])
 
     def test_villes_invalides_ignorées(self):
         donnees = [{"code": "PAR", "name": "Paris", "country_code": "FR", "has_flightable_airport": True,

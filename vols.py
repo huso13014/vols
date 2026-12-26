@@ -151,8 +151,9 @@ def premiers_du_mois(jour):
 
 def chercher_page(depart, mois, unique, token, aller_simple=False):
     LIMITATEUR.attendre()  # limite globale des départs de requêtes entre les threads
+    # sans show_to_affiliates=false, l'API ne renvoie que les prix avec marqueur affiliate par défaut
     params = {"origin": depart, "departure_at": mois[:7], "currency": "eur",
-              "one_way": "true" if aller_simple else "false",
+              "one_way": "true" if aller_simple else "false", "show_to_affiliates": "false",
               "sorting": "price", "limit": 1000, "unique": unique}
     rep = get_json("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urlencode(params),
                    {"X-Access-Token": token}, label=f"Travelpayouts — {depart}, {mois}")
