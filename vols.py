@@ -73,6 +73,7 @@ DUREES = [(1, 3), (4, 6), (7, 10), (11, 20), (21, 35)]  # nuits ; un prix n'est 
 HISTORIQUE = Path("historique.json")
 DONNEES = Path("docs/donnees.json")
 DONNEES_ALLER_SIMPLE = Path("docs/donnees-aller-simple.json")
+MARCHE = os.environ.get("TRAVELPAYOUTS_MARKET", "fr")  # marché du site ; surchargeable sans modifier le code
 CHAMPS_VOLS = ("de", "vers", "aeroDe", "aeroVers", "aller", "arrivee", "retour", "nuits",
                "escalesAller", "escalesRetour", "minutesAller", "minutesRetour", "compagnie", "prix", "reference", "source", "type")
 
@@ -152,9 +153,10 @@ def premiers_du_mois(jour):
 def chercher_page(depart, mois, unique, token, aller_simple=False):
     LIMITATEUR.attendre()  # limite globale des départs de requêtes entre les threads
     # sans show_to_affiliates=false, l'API ne renvoie que les prix avec marqueur affiliate par défaut
-    params = {"origin": depart, "departure_at": mois[:7], "currency": "eur",
+    # avec origin seul, sorting=route + unique=true couvre mieux les destinations que le tri par prix
+    params = {"origin": depart, "departure_at": mois[:7], "currency": "eur", "market": MARCHE,
               "one_way": "true" if aller_simple else "false", "show_to_affiliates": "false",
-              "sorting": "price", "limit": 1000, "unique": unique}
+              "sorting": "route" if str(unique).lower() == "true" else "price", "limit": 1000, "unique": unique}
     rep = get_json("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urlencode(params),
                    {"X-Access-Token": token}, label=f"Travelpayouts — {depart}, {mois}")
     if not isinstance(rep, dict) or not rep.get("success") or not isinstance(rep.get("data"), list):
