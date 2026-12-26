@@ -70,6 +70,15 @@ button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; curso
 .achat a { display: grid; place-items: center; min-height: 44px; border-radius: 10px; font-weight: 700; text-decoration: none; color: var(--mer); border: 1px solid var(--bord); }
 .vide a.principal, .achat a.principal { background: var(--action); color: #fff; border-color: transparent; }
 .couverture { padding: 12px 14px; margin-bottom: 18px; border: 1px solid var(--bord); border-radius: 10px; background: var(--carte); }
+.live { margin-bottom: 24px; padding: 16px; border: 1px solid var(--bord); border-radius: 14px; background: var(--carte); }
+.live-tete { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
+.live-tete h2 { font-size: 1.35rem; }
+.live button.principal { padding: 0 16px; color: #fff; background: var(--action); border: 0; }
+.live button:disabled { opacity: .6; cursor: wait; }
+.live_dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.live-liste { display: grid; gap: 14px; margin-top: 14px; }
+.live-liste:empty { display: none; }
+.live-liste .vol { margin-bottom: 0; }
 .liens-externes > span { flex: 1 1 260px; font-weight: 700; }
 #retour { margin-bottom: 14px; } #plus { display: block; margin: 20px auto 0; }
 [hidden] { display: none !important; }
@@ -77,6 +86,7 @@ button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; curso
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); gap: 16px; } .recherche { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .annee { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mois { grid-template-columns: minmax(0, 1fr); } .mois > :nth-child(2) { display: none; } }
 @media (max-width: 560px) { .recherche { padding: 16px; gap: 12px 10px; } .large { grid-column: 1 / -1; }
+  .live_dates { grid-template-columns: minmax(0, 1fr); }
   .vol { grid-template-columns: minmax(0, 1fr); } .achat { border-left: 0; border-top: 2px dashed var(--bord); } .trajets { padding: 16px; } .tete .champ { width: 100%; } }
 
 nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }

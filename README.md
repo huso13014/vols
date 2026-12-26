@@ -48,3 +48,16 @@ Tous les membres du groupe peuvent changer les réglages. Les messages venant d'
 - `docs/index.html` : atlas interactif avec globe, zoom et carnet de bord.
 - `docs/recherche.html` : recherche classique de vols avec les choix aller simple/aller-retour, les aéroports exacts ou autour de la ville, et tous les filtres ; les filtres, dates et aéroports sont partageables via l’URL. Les aller simple sont lus dans `docs/donnees-aller-simple.json`, séparément de l’atlas et de l’assistant qui restent centrés sur les aller-retour. La page précise que les prix Travelpayouts sont un échantillon et propose une recherche exhaustive via Google Flights ou Skyscanner avec les filtres choisis.
 - `docs/globe.html` : redirection vers l'atlas pour conserver les anciens liens.
+
+## Recherche en direct avec SerpApi et Netlify
+
+La page `recherche.html` contient aussi un panneau **Vols en direct** qui appelle Google Flights via SerpApi. Le jeton reste uniquement côté serveur dans la fonction Netlify `netlify/functions/recherche-vols.js` ; il n'est jamais écrit dans le JavaScript public.
+
+1. Crée un compte SerpApi et récupère une clé API. Vérifie son quota et son tarif avant la mise en production.
+2. Crée un site Netlify à partir de ce dépôt GitHub. Le fichier `netlify.toml` publie `docs/` et les fonctions de `netlify/functions/`.
+3. Dans Netlify → **Site configuration → Environment variables**, ajoute `SERPAPI_API_KEY` avec ta clé SerpApi. Ne la commite pas dans Git.
+4. Déploie le site Netlify puis ouvre `recherche.html`, choisis les dates et clique sur **Rechercher les vols en direct**.
+
+Sans clé ou sans déploiement Netlify, le panneau affiche un message d'indisponibilité et les liens Google Flights/Skyscanner restent disponibles. GitHub Pages seul ne fait pas la recherche temps réel.
+
+Tests du backend avec des réponses simulées : `node test_recherche_live.js`.
