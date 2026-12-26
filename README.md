@@ -42,3 +42,9 @@ Tous les membres du groupe peuvent changer les réglages. Les messages venant d'
 
 - `guide.py` : prix estimés et lieux des 30 villes proposées. Après une modification, lancer `python guide.py`.
 - `visas.py` : règles d'entrée par passeport, mises à jour à chaque relevé. Les prix et délais des visas (`FRAIS`) sont écrits à la main : à revoir de temps en temps.
+
+## Pages du site
+
+- `docs/index.html` : atlas interactif avec globe, zoom et carnet de bord.
+- `docs/recherche.html` : recherche classique de vols avec tous les filtres.
+- `docs/globe.html` : redirection vers l'atlas pour conserver les anciens liens.

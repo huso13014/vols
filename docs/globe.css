@@ -90,6 +90,7 @@ h1 em { color: var(--cyan); font-style: normal; }
 .globe-controls { display: flex; gap: 5px; }
 .globe-controls button { width: 31px; height: 31px; padding: 0; border: 1px solid #31515e; border-radius: 50%; background: #102936; color: var(--muted); line-height: 1; transition: .2s; }
 .globe-controls button:hover { border-color: var(--cyan); color: var(--cyan); }
+.zoom-level { min-width: 42px; color: var(--muted); font-size: .68rem; text-align: center; }
 .globe-wrap { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 650px; }
 #globe { display: block; width: 100%; height: 100%; border-radius: 50%; outline: none; cursor: grab; touch-action: none; }
 #globe:active { cursor: grabbing; }

@@ -1,4 +1,4 @@
-// Fonctions partagées par index.html et voyage.html
+// Fonctions partagées par les pages du site.
 const $ = id => document.getElementById(id);
 const simple = s => s.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 const euros = n => Math.round(n).toLocaleString("fr-FR") + " €";

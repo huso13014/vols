@@ -7,7 +7,7 @@
   const RAD = Math.PI / 180;
   const state = {
     data: null, flights: [], destinations: [], selected: null,
-    month: "", rotation: -Math.PI / 2 + .25, tilt: .18,
+    month: "", rotation: -Math.PI / 2 + .25, tilt: .18, zoom: 1,
     dragging: false, moved: 0, lastX: 0, lastY: 0,
     hitPoints: [], dealOffset: 0, width: 0, height: 0,
   };
@@ -36,7 +36,7 @@
     return { x, y: v.y * ct - z * st, z: v.y * st + z * ct };
   }
   function project(v, lift = 1) {
-    const r = rotate(v), radius = Math.min(state.width, state.height) * .385;
+    const r = rotate(v), radius = Math.min(state.width, state.height) * .385 * state.zoom;
     return {
       x: state.width / 2 + r.x * radius * lift,
       y: state.height / 2 - r.y * radius * lift,
@@ -96,7 +96,7 @@
     ctx.restore();
   }
   function drawSphere() {
-    const radius = Math.min(state.width, state.height) * .385;
+    const radius = Math.min(state.width, state.height) * .385 * state.zoom;
     const cx = state.width / 2, cy = state.height / 2;
     ctx.clearRect(0, 0, state.width, state.height);
     const glow = ctx.createRadialGradient(cx, cy, radius * .5, cx, cy, radius * 1.35);
@@ -168,6 +168,12 @@
       drawArc(origin, destination, priceColor(item.price), state.selected?.code === item.code);
     }
     drawDestinations();
+  }
+  function setZoom(value) {
+    state.zoom = clamp(value, .65, 2.5);
+    const label = byId("zoom-level");
+    if (label) label.textContent = `${Math.round(state.zoom * 100)} %`;
+    draw();
   }
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -321,10 +327,22 @@
       if (event.key === "ArrowDown") state.tilt = clamp(state.tilt + .08, -1.1, 1.1);
       draw();
     }
+    if (["+", "=", "-", "0"].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === "+" || event.key === "=") setZoom(state.zoom + .2);
+      if (event.key === "-") setZoom(state.zoom - .2);
+      if (event.key === "0") setZoom(1);
+    }
   });
   byId("rotate-left").addEventListener("click", () => { state.rotation -= .35; draw(); });
   byId("rotate-right").addEventListener("click", () => { state.rotation += .35; draw(); });
-  byId("reset-globe").addEventListener("click", () => { state.rotation = -Math.PI / 2 + .25; state.tilt = .18; draw(); });
+  byId("zoom-out").addEventListener("click", () => setZoom(state.zoom - .2));
+  byId("zoom-in").addEventListener("click", () => setZoom(state.zoom + .2));
+  byId("reset-globe").addEventListener("click", () => { state.rotation = -Math.PI / 2 + .25; state.tilt = .18; setZoom(1); });
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    setZoom(state.zoom * Math.exp(-event.deltaY * .001));
+  }, { passive: false });
   byId("month").addEventListener("change", event => { state.month = event.target.value; state.dealOffset = 0; applyFilters(); });
   byId("search").addEventListener("submit", event => {
     event.preventDefault();
