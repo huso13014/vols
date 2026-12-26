@@ -75,7 +75,7 @@ button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; curso
 .ligne i s { width: 10px; height: 10px; border-radius: 50%; background: var(--carte); border: 2px solid var(--mer); }
 .achat { padding: 16px; border-left: 2px dashed var(--bord); display: flex; flex-direction: column; gap: 6px; justify-content: center; }
 .achat a { display: grid; place-items: center; min-height: 44px; border-radius: 10px; font-weight: 700; text-decoration: none; color: var(--mer); border: 1px solid var(--bord); }
-.achat a.principal { background: var(--action); color: #fff; border-color: transparent; }
+.vide a.principal, .achat a.principal { background: var(--action); color: #fff; border-color: transparent; }
 #retour { margin-bottom: 14px; } #plus { display: block; margin: 20px auto 0; }
 [hidden] { display: none !important; }
 
@@ -259,19 +259,19 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
       })),
       el("div", { className: "mois" }, blocMois(moisVu), blocMois(decaler(moisVu, 1))));
   }
-  function liensDirects(ville) { // recherche complète ailleurs, avec l'aéroport le plus courant de chaque ville
+  function liensDirects(ville, enAvant) { // recherche complète ailleurs, avec l'aéroport le plus courant de chaque ville
     const courant = (c, k, a) => { const n = {}; for (const v of vols) if (v[k] === c) n[v[a]] = (n[v[a]] || 0) + 1; return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || c; };
     const de = courant(f.de.value, "de", "aeroDe"), vers = courant(ville, "vers", "aeroVers"), court = iso => iso.slice(2).replaceAll("-", "");
     const aller = dates.aller || (dates.mois ? [dates.mois + "-10", ajd].sort()[1] : ajouter(ajd, 30)), retour = dates.retour || ajouter(aller, +f.duree.value.split("-")[0] > 1 ? +f.duree.value.split("-")[0] : 7);
-    return [lien("Google Flights", "https://www.google.com/travel/flights", { tfs: tfs({ aller, retour, aeroDe: de, aeroVers: vers }, voyageurs()), curr: "EUR", hl: "fr" }),
+    return [lien("Google Flights", "https://www.google.com/travel/flights", { tfs: tfs({ aller, retour, aeroDe: de, aeroVers: vers }, voyageurs()), curr: "EUR", hl: "fr" }, enAvant ? "principal" : ""),
       lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${de.toLowerCase()}/${vers.toLowerCase()}/${court(aller)}/${court(retour)}/`, { adultsv2: voyageurs() })];
   }
   const voyageurs = () => Math.min(9, Math.max(1, Math.trunc(f.voyageurs.value) || 1));
 
-  function filtrer(lieu) {
+  function filtrer(lieu, rayonVers = f.rayonVers.value) {
     const proche = (c, centre, rayon) => c === centre || (+rayon && distance(villes[c], villes[centre]) <= +rayon);
     const departs = new Set(d.departs.filter(c => proche(c, f.de.value, f.rayonDe.value)));
-    const arrivees = lieu && new Set(Object.keys(villes).filter(c => lieu.pays ? villes[c][1] === lieu.pays : proche(c, lieu.ville, f.rayonVers.value)));
+    const arrivees = lieu && new Set(Object.keys(villes).filter(c => lieu.pays ? villes[c][1] === lieu.pays : proche(c, lieu.ville, rayonVers)));
     const [min, max] = f.duree.value.split("-").map(Number), escales = +coches("escales")[0];
     const cies = new Set(coches("cie")), hA = coches("heureAller"), hR = coches("heureRetour"), tranche = iso => String(Math.floor(iso.slice(11, 13) / 6));
     return vols.filter(v => departs.has(v.de) && (!arrivees || arrivees.has(v.vers)) && v.nuits >= min && v.nuits <= max && v.escales <= escales
@@ -318,17 +318,21 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
       $("aide").replaceChildren(...choixLieux.map(l => el("button", { type: "button", className: "discret", onclick: () => { f.vers.value = l.texte; relancer(); } }, l.texte)));
       $("plus").hidden = true; return $("liste").replaceChildren();
     }
-    const tous = filtrer(lieu), [trouves, ecart] = garderDates(tous);
+    let tous = filtrer(lieu), voisins = 0;
+    if (!tous.length && !partout) for (const km of [150, 300]) { // ville sans aucun prix : on propose les aéroports voisins
+      if (km > +f.rayonVers.value && (tous = filtrer(lieu, km)).length) { voisins = km; break; }
+    }
+    const [trouves, ecart] = garderDates(tous);
     agenda(tous);
     let cartes = trouves;
     if (partout) { // une carte par ville, avec son meilleur vol selon le tri
       const m = new Map(); for (const v of trouves) m.has(v.vers) ? m.get(v.vers)[1]++ : m.set(v.vers, [v, 1]);
       cartes = [...m.values()];
     }
-    $("titre").textContent = !trouves.length ? "Aucun vol relevé" : partout ? pluriel(cartes.length, "destination") + (lieu ? ` : ${nomPays(lieu.pays)}` : "") : `${pluriel(trouves.length, "vol")} vers ${villes[lieu.ville][0]}` + (+f.rayonVers.value ? " et autour" : "");
-    $("bilan").textContent = !trouves.length ? "Mes relevés n'ont rien avec ces critères, mais il existe peut-être des vols." : (ecart ? `Rien aux dates exactes : voici les vols à ${ecart} jour${ecart > 1 ? "s" : ""} près. ` : "") + (+f.hotel.value ? "Total estimé par personne, vol et hôtel." : "Prix du vol aller-retour par personne.");
+    $("titre").textContent = !trouves.length ? "Aucun vol relevé" : partout ? pluriel(cartes.length, "destination") + (lieu ? ` : ${nomPays(lieu.pays)}` : "") : voisins ? `${pluriel(trouves.length, "vol")} près de ${villes[lieu.ville][0]}` : `${pluriel(trouves.length, "vol")} vers ${villes[lieu.ville][0]}` + (+f.rayonVers.value ? " et autour" : "");
+    $("bilan").textContent = !trouves.length ? "Mes relevés n'ont rien avec ces critères, mais il existe peut-être des vols." : (voisins ? `Aucun prix relevé pour ${villes[lieu.ville][0]} même : voici les aéroports à moins de ${voisins} km. ` : "") + (ecart ? `Rien aux dates exactes : voici les vols à ${ecart} jour${ecart > 1 ? "s" : ""} près. ` : "") + (+f.hotel.value ? "Total estimé par personne, vol et hôtel." : "Prix du vol aller-retour par personne.");
     $("aide").replaceChildren(...(trouves.length ? [] : [el("button", { type: "button", className: "discret", onclick: sansFiltres }, "Enlever les filtres")]),
-      ...(partout ? [] : [el("span", {}, "Voir tous les vols en direct :"), ...liensDirects(lieu.ville)]));
+      ...(partout ? [] : [el("span", {}, trouves.length && !voisins ? "Voir tous les vols en direct :" : "Prix en direct pour cette recherche :"), ...liensDirects(lieu.ville, !trouves.length || voisins)]));
     $("liste").className = partout ? "villes" : "";
     $("liste").replaceChildren(...cartes.slice(0, limite).map(partout ? carteVille : carteVol));
     $("plus").hidden = cartes.length <= limite;
