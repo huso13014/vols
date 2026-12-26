@@ -6,7 +6,7 @@
   const TAU = Math.PI * 2;
   const RAD = Math.PI / 180;
   const state = {
-    data: null, flights: [], destinations: [], selected: null,
+    data: null, guide: null, flights: [], destinations: [], selected: null,
     month: "", rotation: -Math.PI / 2 + .25, tilt: .18, zoom: 1,
     dragging: false, moved: 0, lastX: 0, lastY: 0,
     hitPoints: [], dealOffset: 0, width: 0, height: 0,
@@ -260,6 +260,15 @@
     renderChart(item);
     const actions = byId("trip-actions"); actions.replaceChildren();
     actions.append(lienGoogle(flight, travelers, "primary"), lienHotels(item.city, flight.arrivee, flight.retour, travelers, 1));
+    const assistantLink = byId("trip-assistant-link");
+    if (state.guide?.[item.code]) {
+      const params = new URLSearchParams({ destination: item.code, aller: flight.aller.slice(0, 10), retour: flight.retour.slice(0, 10) });
+      assistantLink.href = `voyage.html?${params}`;
+      assistantLink.textContent = "Créer mon voyage avec ce vol →";
+    } else {
+      assistantLink.href = "recherche.html";
+      assistantLink.textContent = "Rechercher ce vol classique →";
+    }
     for (const button of document.querySelectorAll(".deal-card")) button.classList.toggle("selected", button.dataset.code === item.code);
   }
   function selectDestination(code, scroll = false) {
@@ -364,5 +373,7 @@
   });
   window.addEventListener("resize", resize);
   if ("ResizeObserver" in window) new ResizeObserver(resize).observe(byId("globe-wrap"));
-  charger("donnees.json").then(setupData).catch(showError);
+  Promise.all([charger("donnees.json"), charger("guide.json").catch(() => ({}))])
+    .then(([data, guide]) => { state.guide = guide; setupData(data); })
+    .catch(showError);
 })();

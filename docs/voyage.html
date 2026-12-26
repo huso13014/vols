@@ -22,7 +22,7 @@
 .reste { font-weight: 700; } .trop { color: light-dark(#b3261e, #ff9d94); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; } .actions > * { flex: 1 1 auto; } .actions a { display: grid; place-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--bord); border-radius: 10px; font-weight: 700; color: var(--mer); text-decoration: none; }
 .actions .garder { background: var(--action); color: #fff; border: 0; padding: 0 16px; }
-</style></head><body>
+</style><link rel="stylesheet" href="assistant.css"></head><body>
 <header class="bande">
   <svg viewBox="0 0 1200 340" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <defs><linearGradient id="ciel" x2="0" y2="1"><stop stop-color="#ffc58a"/><stop offset="1" stop-color="#f98b67"/></linearGradient>
@@ -41,21 +41,47 @@
   <nav><a href="recherche.html">Chercher un vol</a><a href="./">Atlas des prix</a><a href="voyage.html" aria-current="page">Créer mon voyage</a></nav></div>
 </header>
 <div class="bande">
-<form id="f" class="recherche">
-  <label class="champ">Budget, €<input name="budget" type="number" min="50" step="10" value="300" required></label>
-  <label class="champ">Ce budget est<select name="mode"><option value="personne">par personne<option value="total">pour tout le groupe</select></label>
-  <label class="champ">Voyageurs<input name="n" type="number" min="1" max="9" value="2" required></label>
-  <label class="champ">Durée<select name="duree"><option value="weekend">Week-end (2 ou 3 nuits)<option value="4-6">4 à 6 nuits<option value="7-10">1 semaine (7 à 10)</select></label>
-  <label class="champ">Quand<select name="mois"><option value="">N'importe quand</select></label>
-  <label class="champ">Confort<select name="confort"><option value="0">Économique<option value="1">Confort</select></label>
-  <label class="champ">Sur place<select name="local"><option value="transport">Transports en commun<option value="voiture">Voiture de location</select></label>
-  <label class="champ">Départ<select name="depart"><option value="tous">Marseille ou moins cher à côté<option value="un">Marseille seulement</select></label>
-  <label class="champ">Passeport<select id="passeport"><option value="">À choisir</select></label>
-  <label class="choix" hidden><input type="checkbox" id="titreSejour"> J'ai un titre de séjour français</label>
-  <fieldset id="envies"><legend>Envie de</legend></fieldset>
+<form id="f" class="recherche assistant-form">
+  <ol class="assistant-steps" aria-label="Étapes de création du voyage">
+    <li><a href="#etape-budget">1. Budget</a></li>
+    <li><a href="#etape-destination">2. Destination</a></li>
+    <li><a href="#etape-envies">3. Envies</a></li>
+    <li><a href="#etape-passeport">4. Passeport</a></li>
+  </ol>
+  <fieldset id="etape-budget" class="etape">
+    <legend>1. Budget et voyageurs</legend>
+    <label class="champ">Budget, €<input name="budget" type="number" min="50" step="10" value="300" required></label>
+    <label class="champ">Ce budget est<select name="mode"><option value="personne">par personne<option value="total">pour tout le groupe</select></label>
+    <label class="champ">Voyageurs<input name="n" type="number" min="1" max="9" value="2" required></label>
+  </fieldset>
+  <fieldset id="etape-destination" class="etape">
+    <legend>2. Destination et dates</legend>
+    <label class="champ champ-large">Destination<select name="destination"><option value="">Toutes les destinations</option></select></label>
+    <label class="champ">Aller<input name="dateAller" type="date"></label>
+    <label class="champ">Retour<input name="dateRetour" type="date"></label>
+    <label class="champ">Durée<select name="duree"><option value="weekend">Week-end (2 ou 3 nuits)<option value="4-6">4 à 6 nuits<option value="7-10">1 semaine (7 à 10)<option value="1-35">Toutes les durées</select></label>
+    <label class="champ">Quand<select name="mois"><option value="">N'importe quand</select></label>
+    <label class="champ champ-large">Départ<select name="depart"><option value="tous">Marseille ou moins cher à côté<option value="un">Marseille seulement</select></label>
+    <p class="note etape-aide">Les dates exactes remplacent le filtre de durée.</p>
+  </fieldset>
+  <fieldset id="etape-envies" class="etape">
+    <legend>3. Envies et confort</legend>
+    <label class="champ">Confort<select name="confort"><option value="0">Économique<option value="1">Confort</select></label>
+    <label class="champ">Sur place<select name="local"><option value="transport">Transports en commun<option value="voiture">Voiture de location</select></label>
+    <div id="envies" class="envies" role="group" aria-label="Envie de"><p class="group-title">Envie de</p></div>
+  </fieldset>
+  <fieldset id="etape-passeport" class="etape">
+    <legend>4. Passeport</legend>
+    <label class="champ">Passeport<select id="passeport"><option value="">À choisir</select></label>
+    <label class="choix" hidden><input type="checkbox" id="titreSejour"> J'ai un titre de séjour français</label>
+  </fieldset>
 </form>
 <div class="contenu">
   <section id="mes" hidden><h2>Mes voyages</h2><p class="note">Remplace les estimations par les vrais prix quand tu réserves. C'est enregistré seulement dans ce navigateur.</p><ul id="gardes" class="voyages"></ul></section>
+  <div id="selection-voyage" class="selection-voyage" hidden>
+    <span id="selection-texte"></span>
+    <button id="effacer-selection" type="button" class="discret">Voir tous les voyages</button>
+  </div>
   <h2 id="titre" aria-live="polite">Chargement…</h2>
   <p class="note" id="bilan"></p>
   <ul id="propositions" class="voyages"></ul>

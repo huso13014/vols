@@ -29,4 +29,9 @@ assert.equal(type("", "GB"), undefined);
 for (const [passeport, pays, titre, attendu] of [["FR", "ES", false, "F"], ["FR", "DK", false, "F"], ["FR", "RE", false, "F"], ["FR", "GB", false, "T"], ["FR", "US", false, "T"], ["FR", "CA", false, "T"],
   ["FR", "MA", false, "F"], ["FR", "DZ", false, "R"], ["DZ", "ES", false, "R"], ["DZ", "ES", true, "F"], ["DZ", "GB", true, "R"], ["DZ", "IE", true, "R"], ["FR", "NY", false, "?"]]) assert.equal(type(passeport, pays, titre), attendu, passeport + pays);
 assert.equal(visaPour(visas, "FR", "GB").frais.prix, 23); assert.equal(visaPour(visas, "TR", "DZ").frais, null); // tarif connu seulement pour un passeport français
+
+const guideDeux = { ...guide, BCN: guide.OPO }, volsDeux = [vol(), vol({ vers: "BCN", prix: 50 })];
+assert.equal(proposer(volsDeux, guideDeux, {}, { ...choix, destination: "BCN" }).voyages[0].v.vers, "BCN");
+assert.equal(proposer(volsDeux, guideDeux, {}, { ...choix, aller: "2027-03-06" }).voyages.length, 0);
+assert.equal(proposer(volsDeux, guideDeux, {}, { ...choix, aller: "2027-03-05", retour: "2027-03-07", duree: [1, 35] }).voyages.length, 2);
 console.log("OK");

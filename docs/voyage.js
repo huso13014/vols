@@ -38,6 +38,9 @@ function proposer(vols, guide, acces, choix) {
   const parVille = new Map(); let minimum = null;
   for (const v of vols) {
     const g = guide[v.vers];
+    if (choix.destination && v.vers !== choix.destination) continue;
+    if (choix.aller && v.aller.slice(0, 10) !== choix.aller) continue;
+    if (choix.retour && v.retour.slice(0, 10) !== choix.retour) continue;
     if (!g || (choix.departs && !choix.departs.includes(v.de)) || v.escales > 1) continue;
     if (choix.duree === "weekend" ? !estWeekend(v) : v.nuits < choix.duree[0] || v.nuits > choix.duree[1]) continue;
     if (choix.mois && !v.aller.startsWith(choix.mois)) continue;
@@ -59,6 +62,19 @@ else Promise.all([charger("donnees.json"), charger("guide.json")]).then(([d, gui
   const ENVIES = { plage: "Plage et baignade", culture: "Culture", nature: "Nature", fete: "Fête", gastronomie: "Bien manger", foot: "Ville de foot" };
   $("envies").append(...Object.entries(ENVIES).map(([value, t]) => el("label", { className: "puce" }, el("input", { type: "checkbox", name: "envie", value }), el("span", {}, t))));
   f.mois.append(...[...new Set(vols.map(v => v.aller.slice(0, 7)))].sort().map(m => new Option(new Date(m + "-15T12:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), m)));
+  f.destination.append(...Object.keys(guide).sort((a, b) => (villes[a]?.[0] || a).localeCompare(villes[b]?.[0] || b, "fr")).map(code => new Option(`${villes[code]?.[0] || code} (${code})`, code)));
+  const params = new URLSearchParams(location.search), requestedDestination = params.get("destination");
+  if (requestedDestination && guide[requestedDestination]) f.destination.value = requestedDestination;
+  for (const [key, name] of [["aller", "dateAller"], ["retour", "dateRetour"]]) {
+    const value = params.get(key);
+    if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) f[name].value = value;
+  }
+  const requestedFlight = vols.find(v => v.vers === f.destination.value && v.escales <= 1 && (!f.dateAller.value || v.aller.startsWith(f.dateAller.value)) && (!f.dateRetour.value || v.retour.startsWith(f.dateRetour.value)));
+  if (requestedFlight) {
+    f.mois.value = requestedFlight.aller.slice(0, 7);
+    const estimation = construire(requestedFlight, guide[requestedFlight.vers], acces[requestedFlight.de] || 0, { n: 2, confort: 0, local: "transport", budget: Infinity });
+    f.budget.value = Math.max(50, Math.ceil(estimation.base / 2 / 10) * 10);
+  }
   for (const o of f.depart.options) o.textContent = o.textContent.replace("Marseille", villes[d.depart][0]);
 
   let regleVisa = () => null;
@@ -107,15 +123,30 @@ else Promise.all([charger("donnees.json"), charger("guide.json")]).then(([d, gui
   }
   function afficherGardes() { $("mes").hidden = !gardes.length; $("gardes").replaceChildren(...gardes.map(carteGardee)); }
 
+  function majSelection() {
+    const destination = f.destination.value ? villes[f.destination.value]?.[0] || f.destination.value : "";
+    const aller = f.dateAller.value, retour = f.dateRetour.value, active = destination || aller || retour;
+    $("selection-voyage").hidden = !active;
+    $("selection-texte").textContent = active ? `Sélection : ${destination || "toutes destinations"}${aller ? `, ${aller}` : ""}${retour ? ` → ${retour}` : ""}` : "";
+  }
+  $("effacer-selection").addEventListener("click", () => {
+    f.destination.value = ""; f.dateAller.value = ""; f.dateRetour.value = ""; f.mois.value = ""; f.duree.value = "weekend";
+    afficher();
+  });
+
   function afficher() {
     const n = Math.min(9, Math.max(1, Math.trunc(f.n.value) || 1)), budget = (+f.budget.value || 0) * (f.mode.value === "personne" ? n : 1);
-    const choix = { n, budget, fraisVisa: c => regleVisa(villes[c][1])?.frais?.prix, confort: +f.confort.value, local: f.local.value, mois: f.mois.value, departs: f.depart.value === "un" ? [d.depart] : null,
-      duree: f.duree.value === "weekend" ? "weekend" : f.duree.value.split("-").map(Number), envies: [...document.querySelectorAll("input[name=envie]:checked")].map(i => i.value) };
+    const exactDates = f.dateAller.value || f.dateRetour.value;
+    const choix = { n, budget, fraisVisa: c => regleVisa(villes[c][1])?.frais?.prix, confort: +f.confort.value, local: f.local.value, mois: exactDates ? "" : f.mois.value, departs: f.depart.value === "un" ? [d.depart] : null,
+      destination: f.destination.value || null, aller: f.dateAller.value || null, retour: f.dateRetour.value || null,
+      duree: exactDates ? [1, 35] : f.duree.value === "weekend" ? "weekend" : f.duree.value.split("-").map(Number), envies: [...document.querySelectorAll("input[name=envie]:checked")].map(i => i.value) };
+    majSelection();
     const { voyages, minimum } = proposer(vols, guide, acces, choix);
-    $("titre").textContent = voyages.length ? `${pluriel(voyages.length, "voyage")} possible${voyages.length > 1 ? "s" : ""} avec ${euros(budget)}` : "Aucun voyage dans ce budget";
+    const destinationNom = choix.destination ? villes[choix.destination]?.[0] || choix.destination : "";
+    $("titre").textContent = voyages.length ? `${pluriel(voyages.length, "voyage")} possible${voyages.length > 1 ? "s" : ""} avec ${euros(budget)}` : destinationNom ? `Aucun voyage pour ${destinationNom} avec ces critères` : "Aucun voyage dans ce budget";
     $("bilan").textContent = voyages.length ? `Budget de ${euros(budget / n)} par personne. En premier, ceux qui donnent le plus de temps sur place pour leur prix.`
       : minimum ? `Le moins cher avec ces envies : ${villes[minimum.v.vers][0]}, environ ${euros(minimum.base)} pour ${pluriel(n, "personne")}. Il manque ${euros(minimum.base - budget)}.`
-      : choix.envies.includes("plage") ? "Aucune plage assez chaude pour ces dates. Essaie de mai à octobre, ou enlève une envie." : "Aucun vol relevé avec ces critères. Enlève une envie ou change la date.";
+      : destinationNom || exactDates ? "Aucun vol relevé avec cette destination ou ces dates. Essaie d’enlever les dates exactes." : choix.envies.includes("plage") ? "Aucune plage assez chaude pour ces dates. Essaie de mai à octobre, ou enlève une envie." : "Aucun vol relevé avec ces critères. Enlève une envie ou change la date.";
     $("propositions").replaceChildren(...voyages.slice(0, 12).map(t => carte(t, choix)));
   }
   $("f").addEventListener("input", afficher); $("f").addEventListener("submit", e => e.preventDefault());

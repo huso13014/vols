@@ -1,0 +1,20 @@
+.assistant-form { gap: 18px; }
+.assistant-steps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.assistant-steps a { display: block; padding: 8px 12px; border: 1px solid var(--bord); border-radius: 999px; color: var(--doux); text-decoration: none; font-size: .82rem; font-weight: 700; }
+.assistant-steps a:hover { border-color: var(--mer); color: var(--mer); }
+.recherche .etape { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 18px; border: 1px solid var(--bord); border-radius: 14px; background: color-mix(in srgb, var(--carte) 94%, var(--mer)); }
+.recherche .etape legend { padding: 0 8px; color: var(--mer); font-size: 1rem; font-weight: 800; }
+.etape .champ-large { grid-column: span 2; }
+.etape-aide { grid-column: 1 / -1; }
+.envies { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.group-title { width: 100%; margin: 0 0 2px; color: var(--doux); font-size: .82rem; font-weight: 700; }
+.selection-voyage { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; padding: 12px 15px; border: 1px solid #69b9b555; border-radius: 12px; background: #69b9b512; color: var(--encre); }
+.selection-voyage .discret { min-height: 38px; padding: 6px 12px; }
+@media (max-width: 760px) {
+  .recherche .etape { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .etape .champ-large { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .recherche .etape { grid-template-columns: 1fr; }
+  .assistant-steps a { padding: 7px 9px; font-size: .75rem; }
+}
