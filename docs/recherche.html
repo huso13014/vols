@@ -57,10 +57,11 @@
     <button form="f" type="reset" class="discret">Tout effacer</button>
   </details>
   <section aria-live="polite">
+    <p class="note couverture"><strong>Prix indicatifs :</strong> les résultats proviennent des relevés Travelpayouts et ne représentent pas tous les vols. Pour une recherche exhaustive, utilise les liens Google Flights ou Skyscanner ci-dessous.</p>
     <div class="tete"><div><h2 id="titre"></h2><p id="bilan" class="note"></p><div id="visa"></div></div>
       <label class="champ">Trier par<select form="f" name="tri"><option value="prix">Prix le plus bas<option value="promo">Plus forte baisse<option value="duree">Trajet le plus court<option value="date">Départ le plus proche</select></label><button id="partager" type="button" class="discret">Copier le lien</button></div>
     <button id="retour" class="discret" hidden>← Toutes les destinations</button>
-    <div id="aide" class="vide"></div><ul id="liste"></ul><button id="plus" class="discret" hidden>Afficher plus</button>
+    <div id="aide" class="vide liens-externes"></div><ul id="liste"></ul><button id="plus" class="discret" hidden>Afficher plus</button>
   <p class="note">Règles d'entrée : <a href="https://github.com/xpressmike/visa-matrix">visa-matrix</a> et <a href="https://github.com/Riedel-David/Visa-requirements">Visa-requirements</a>, d'après Wikipédia (CC BY-SA 4.0).</p></section>
 </main></div>
 <script src="commun.js"></script><script src="visa.js"></script>
@@ -226,10 +227,16 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
       })),
       el("div", { className: "mois" }, blocMois(moisVu), blocMois(decaler(moisVu, 1))));
   }
-  function liensDirects(ville, enAvant) { // recherche complète ailleurs, avec l'aéroport le plus courant de chaque ville
-    const courant = (c, k, a) => { const n = {}; for (const v of vols) if (v[k] === c && v.type === (estAllerSimple() ? "as" : "ar")) n[v[a]] = (n[v[a]] || 0) + 1; return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || c; };
-    const de = courant(f.de.value, "de", "aeroDe"), vers = courant(ville, "vers", "aeroVers"), court = iso => iso.slice(2).replaceAll("-", "");
-    const simple = estAllerSimple(), aller = dates.aller || (dates.mois ? [dates.mois + "-10", ajd].sort()[1] : ajouter(ajd, 30));
+  function liensDirects(ville, enAvant) { // recherche externe avec les aéroports et dates choisis quand c'est possible
+    const type = estAllerSimple() ? "as" : "ar";
+    const courant = (c, k, a) => {
+      const choisir = lot => { const n = {}; for (const v of lot) if (v[k] === c) n[v[a]] = (n[v[a]] || 0) + 1; return Object.keys(n).sort((x, y) => n[y] - n[x])[0]; };
+      return choisir(vols.filter(v => v.type === type)) || choisir(vols) || c;
+    };
+    const depart = manuel("rayonDe") && pris.de.size === 1 ? [...pris.de][0] : f.de.value;
+    const arrivee = manuel("rayonVers") && pris.vers.size === 1 ? [...pris.vers][0] : ville;
+    const de = courant(depart, "de", "aeroDe"), vers = courant(arrivee, "vers", "aeroVers"), court = iso => iso.slice(2).replaceAll("-", "");
+    const simple = estAllerSimple(), aller = dates.aller || (dates.mois ? [dates.mois + "-01", ajd].sort()[1] : ajouter(ajd, 30));
     const retour = simple ? null : dates.retour || ajouter(aller, +f.duree.value.split("-")[0] > 1 ? +f.duree.value.split("-")[0] : 7);
     const skyscanner = `https://www.skyscanner.fr/transport/vols/${de.toLowerCase()}/${vers.toLowerCase()}/${court(aller)}/${retour ? court(retour) + "/" : ""}`;
     return [lienGoogle({ aller, retour, aeroDe: de, aeroVers: vers }, voyageurs(), enAvant ? "principal" : ""),
@@ -277,7 +284,7 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
   function afficher() {
     const saisie = simple(f.vers.value), choixLieux = saisie ? chercherLieu(saisie) : [], lieu = choixLieux.length === 1 ? choixLieux[0] : null, partout = !lieu || lieu.pays, allerSimple = estAllerSimple();
     majMode();
-    $("maj").textContent = `Prix ${allerSimple ? "aller simple" : "aller-retour"} par personne, relevés le ${new Date(d.maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Ils bougent vite : vérifie avant de réserver.`;
+    $("maj").textContent = `Meilleurs prix ${allerSimple ? "aller simple" : "aller-retour"} relevés via Travelpayouts le ${new Date(d.maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} — échantillon, pas tous les vols.`;
     $("retour").hidden = !saisie;
     for (const o of f.rayonVers.options) o.disabled = !!partout && +o.value > 0;
     $("visa").replaceChildren();
@@ -301,7 +308,7 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
     $("bilan").textContent = !trouves.length ? `Aucun prix ${typeTexte} relevé avec ces dates et ces aéroports. Les vols peuvent exister dans les liens en direct ci-dessous.` : (ecart ? `Rien aux dates exactes : voici les vols à ${ecart} jour${ecart > 1 ? "s" : ""} près. ` : "") + (allerSimple ? "Prix d’aller simple par personne." : +f.hotel.value ? "Total estimé par personne, vol et hôtel." : "Prix du vol aller-retour par personne.");
     const élargissements = !trouves.length && !partout && !manuel("rayonVers") ? [150, 300].filter(km => +f.rayonVers.value < km).map(km => el("button", { type: "button", className: "discret", onclick: () => { f.rayonVers.value = String(km); relancer(); } }, `Élargir à ${km} km`)) : [];
     $("aide").replaceChildren(...(trouves.length ? [] : [el("button", { type: "button", className: "discret", onclick: sansFiltres }, "Enlever les filtres")]), ...élargissements,
-      ...(partout ? [] : [el("span", {}, trouves.length ? "Voir tous les vols en direct :" : "Prix en direct pour cette recherche :"), ...liensDirects(lieu.ville, !trouves.length)]));
+      ...(partout ? [] : [el("span", {}, `Recherche exhaustive${!dates.aller && !dates.mois ? " (dates suggérées)" : ""} :`), ...liensDirects(lieu.ville, true)]));
     $("liste").className = partout ? "villes" : "";
     $("liste").replaceChildren(...cartes.slice(0, limite).map(partout ? carteVille : carteVol));
     $("plus").hidden = cartes.length <= limite;
