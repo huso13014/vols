@@ -18,7 +18,8 @@ function lien(texte, base, params, className = "") {
 }
 function tfs(v, n) { // recherche Google Flights encodée en protobuf, comme lien_google dans vols.py
   const etape = (j, de, vers) => `\x1a\x1a\x12\x0a${j.slice(0, 10)}\x6a\x05\x12\x03${de}\x72\x05\x12\x03${vers}`;
-  return btoa(etape(v.aller, v.aeroDe, v.aeroVers) + etape(v.retour, v.aeroVers, v.aeroDe) + "\x42" + String.fromCharCode(n) + "\x01".repeat(n) + "\x48\x01\x98\x01\x01")
+  const trajets = etape(v.aller, v.aeroDe, v.aeroVers) + (v.retour ? etape(v.retour, v.aeroVers, v.aeroDe) : "");
+  return btoa(trajets + "\x42" + String.fromCharCode(n) + "\x01".repeat(n) + "\x48\x01\x98\x01\x01")
     .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 const lienGoogle = (v, n, className) => lien("Google Flights", "https://www.google.com/travel/flights", { tfs: tfs(v, n), curr: "EUR", hl: "fr" }, className);
@@ -27,6 +28,6 @@ function lienHotels(ville, arrivee, depart, n, chambres, nflt) {
     group_adults: n, no_rooms: chambres, order: "price", ...(nflt && { nflt }) });
 }
 async function charger(fichier) { const r = await fetch(fichier, { cache: "no-cache" }); if (!r.ok) throw new Error(`${fichier} : ${r.status}`); return r.json(); }
-function lireVols(d) {
-  return d.vols.map(l => { const v = Object.fromEntries(d.champs.map((c, i) => [c, l[i]])); v.escales = Math.max(v.escalesAller, v.escalesRetour); return v; });
+function lireVols(d, type = "ar") {
+  return d.vols.map(l => { const v = Object.fromEntries(d.champs.map((c, i) => [c, l[i]])); v.type = v.type || type; v.escales = Math.max(v.escalesAller, v.escalesRetour || 0); return v; });
 }

@@ -72,6 +72,9 @@ COUT_KM = 0.25  # € par km à vol d'oiseau, aller-retour estimé jusqu'à un a
 DUREES = [(1, 3), (4, 6), (7, 10), (11, 20), (21, 35)]  # nuits ; un prix n'est comparé qu'à sa tranche
 HISTORIQUE = Path("historique.json")
 DONNEES = Path("docs/donnees.json")
+DONNEES_ALLER_SIMPLE = Path("docs/donnees-aller-simple.json")
+CHAMPS_VOLS = ("de", "vers", "aeroDe", "aeroVers", "aller", "arrivee", "retour", "nuits",
+               "escalesAller", "escalesRetour", "minutesAller", "minutesRetour", "compagnie", "prix", "reference", "source", "type")
 
 
 class RateLimiter:
@@ -146,9 +149,10 @@ def premiers_du_mois(jour):
             for i in range(R["mois"])]
 
 
-def chercher_page(depart, mois, unique, token):
+def chercher_page(depart, mois, unique, token, aller_simple=False):
     LIMITATEUR.attendre()  # limite globale des départs de requêtes entre les threads
-    params = {"origin": depart, "departure_at": mois[:7], "currency": "eur", "one_way": "false",
+    params = {"origin": depart, "departure_at": mois[:7], "currency": "eur",
+              "one_way": "true" if aller_simple else "false",
               "sorting": "price", "limit": 1000, "unique": unique}
     rep = get_json("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urlencode(params),
                    {"X-Access-Token": token}, label=f"Travelpayouts — {depart}, {mois}")
@@ -157,9 +161,9 @@ def chercher_page(depart, mois, unique, token):
     return rep["data"]
 
 
-def chercher_vols(departs, mois, token):
+def chercher_vols(departs, mois, token, aller_simple=False):
     """unique=true couvre plus de destinations, unique=false donne plus de dates : on prend les deux."""
-    demandes = [(d, m, u, token) for d in departs for m in mois for u in ("true", "false")]
+    demandes = [(d, m, u, token, aller_simple) for d in departs for m in mois for u in ("true", "false")]
     with ThreadPoolExecutor(5) as pool:
         return [v for lot in pool.map(lambda a: chercher_page(*a), demandes) for v in lot]
 
@@ -168,40 +172,59 @@ def nombre_positif(valeur):
     return isinstance(valeur, (int, float)) and not isinstance(valeur, bool) and isfinite(valeur) and valeur >= 0
 
 
-def lire_vol(v, villes, jour):
-    """Convertit un vol de l'API, ou None s'il est incomplet ou invalide."""
+def lire_vol(v, villes, jour, aller_simple=False):
+    """Convertit un vol aller-retour ou aller simple, en ignorant les réponses incomplètes."""
     try:
-        if not isinstance(v, dict) or not v.get("return_at") or v["origin"] not in villes or v["destination"] not in villes:
+        if not isinstance(v, dict) or v.get("origin") not in villes or v.get("destination") not in villes \
+                or not v.get("departure_at"):
             return None
-        aller, retour = datetime.fromisoformat(v["departure_at"]), datetime.fromisoformat(v["return_at"])
-        duree_aller, duree_retour = v.get("duration_to") or 0, v.get("duration_back") or 0
-        if not nombre_positif(duree_aller) or not nombre_positif(duree_retour):
+        aller = datetime.fromisoformat(v["departure_at"])
+        duree_aller = v.get("duration_to") or 0
+        if not nombre_positif(duree_aller) or aller.date() < jour or not nombre_positif(v["price"]):
+            return None
+        escales_aller = v["transfers"]
+        if isinstance(escales_aller, bool) or not isinstance(escales_aller, int) or escales_aller < 0:
+            return None
+        if not all(isinstance(v[c], str) and v[c] for c in ("origin_airport", "destination_airport", "airline")):
+            return None
+        arrivee = (aller + timedelta(minutes=duree_aller)).date()
+        if aller_simple:
+            # L'API aller simple ne fournit ni return_at ni duration_back.
+            return {"cle": f'{v["origin"]}-{v["destination"]}-AS', "de": v["origin"], "vers": v["destination"],
+                    "aeroDe": v["origin_airport"], "aeroVers": v["destination_airport"],
+                    "aller": f"{aller:%Y-%m-%dT%H:%M}", "arrivee": arrivee.isoformat(), "retour": None,
+                    "nuits": 0, "escalesAller": escales_aller, "escalesRetour": 0,
+                    "minutesAller": duree_aller, "minutesRetour": 0,
+                    "compagnie": v["airline"], "prix": v["price"], "reference": None, "source": None, "type": "as"}
+        if not v.get("return_at"):
+            return None
+        retour = datetime.fromisoformat(v["return_at"])
+        duree_retour = v.get("duration_back") or 0
+        if not nombre_positif(duree_retour):
             return None
         # le retour part de la destination : son fuseau donne la date d'arrivée locale, donc le début de l'hôtel
         arrivee = (aller + timedelta(minutes=duree_aller)).astimezone(retour.tzinfo).date()
         nuits = (retour.date() - arrivee).days
         tranche = next((mini for mini, maxi in DUREES if mini <= nuits <= maxi), None)
-        if tranche is None or aller.date() < jour or not nombre_positif(v["price"]):
+        if tranche is None:
             return None
-        escales_aller, escales_retour = v["transfers"], v["return_transfers"]
-        if any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in (escales_aller, escales_retour)):
-            return None
-        if not all(isinstance(v[c], str) and v[c] for c in ("origin_airport", "destination_airport", "airline")):
+        escales_retour = v["return_transfers"]
+        if isinstance(escales_retour, bool) or not isinstance(escales_retour, int) or escales_retour < 0:
             return None
         return {"cle": f'{v["origin"]}-{v["destination"]}-{tranche}', "de": v["origin"], "vers": v["destination"],
                 "aeroDe": v["origin_airport"], "aeroVers": v["destination_airport"],
                 "aller": f"{aller:%Y-%m-%dT%H:%M}", "arrivee": arrivee.isoformat(), "retour": f"{retour:%Y-%m-%dT%H:%M}",
                 "nuits": nuits, "escalesAller": escales_aller, "escalesRetour": escales_retour,
                 "minutesAller": duree_aller, "minutesRetour": duree_retour,
-                "compagnie": v["airline"], "prix": v["price"], "reference": None, "source": None}
+                "compagnie": v["airline"], "prix": v["price"], "reference": None, "source": None, "type": "ar"}
     except (KeyError, TypeError, ValueError, OverflowError):
         return None
 
 
-def lire_vols(bruts, villes, jour):
+def lire_vols(bruts, villes, jour, aller_simple=False):
     uniques = {}
-    for v in filter(None, (lire_vol(b, villes, jour) for b in bruts)):
-        cle = (v["aeroDe"], v["aeroVers"], v["aller"], v["retour"], v["compagnie"])
+    for v in filter(None, (lire_vol(b, villes, jour, aller_simple) for b in bruts)):
+        cle = (v["aeroDe"], v["aeroVers"], v["aller"], v["retour"], v["compagnie"], v["type"])
         if cle not in uniques or v["prix"] < uniques[cle]["prix"]:
             uniques[cle] = v
     return sorted(uniques.values(), key=lambda v: v["prix"])
@@ -217,17 +240,19 @@ def analyser(vols, prix, jour):
         if not prix[cle]:
             del prix[cle]
 
-    minis, par_destination = {}, defaultdict(list)
+    minis, par_destination, types_vol = {}, defaultdict(list), {}
     for v in vols:
         minis[v["cle"]] = min(v["prix"], minis.get(v["cle"], v["prix"]))
+        types_vol[v["cle"]] = v.get("type", "ar")
     for cle, p in minis.items():
-        par_destination[cle.split("-")[1]].append(p)
+        # Les aller simple et aller-retour ont des références de prix séparées.
+        par_destination[(types_vol[cle], cle.split("-")[1])].append(p)
 
     references = {}
     for cle, p in minis.items():
         releves = prix.setdefault(cle, {})
         avant = [x for j, x in releves.items() if j != aujourdhui]
-        voisins = par_destination[cle.split("-")[1]]
+        voisins = par_destination[(types_vol[cle], cle.split("-")[1])]
         if len(avant) >= JOURS_MIN:
             references[cle] = (median(avant), "trajet")
         elif len(voisins) >= VOLS_MIN:
@@ -274,8 +299,10 @@ def lien_google(v):
     def etape(jour, de, vers):
         return b"\x1a\x1a\x12\x0a" + jour[:10].encode() + b"\x6a\x05\x12\x03" + de.encode() + b"\x72\x05\x12\x03" + vers.encode()
     n = R["voyageurs"]
-    tfs = (etape(v["aller"], v["aeroDe"], v["aeroVers"]) + etape(v["retour"], v["aeroVers"], v["aeroDe"])
-           + b"\x42" + bytes([n]) + b"\x01" * n + b"\x48\x01\x98\x01\x01")
+    trajets = etape(v["aller"], v["aeroDe"], v["aeroVers"])
+    if v.get("retour"):
+        trajets += etape(v["retour"], v["aeroVers"], v["aeroDe"])
+    tfs = trajets + b"\x42" + bytes([n]) + b"\x01" * n + b"\x48\x01\x98\x01\x01"
     return "https://www.google.com/travel/flights?" + urlencode(
         {"tfs": urlsafe_b64encode(tfs).decode().rstrip("="), "curr": "EUR", "hl": "fr"})
 
@@ -429,19 +456,35 @@ def main():
     compagnies = noms_api(get_json("https://api.travelpayouts.com/data/en/airlines.json"))
     pays = noms_api(get_json("https://api.travelpayouts.com/data/fr/countries.json"))
     departs = departs_proches(villes)
-    bruts = chercher_vols(departs, premiers_du_mois(jour), os.environ["TRAVELPAYOUTS_TOKEN"])
+    mois = premiers_du_mois(jour)
+    token = os.environ["TRAVELPAYOUTS_TOKEN"]
+    bruts = chercher_vols(departs, mois, token)
     vols = lire_vols(bruts, villes, jour)
     plans = analyser(vols, etat["prix"], jour)
-    print(f"{len(bruts)} prix reçus, {len(vols)} vols gardés, {len(plans)} bons plans")
+    print(f"{len(bruts)} prix aller-retour reçus, {len(vols)} vols gardés, {len(plans)} bons plans")
 
-    # shortcut: chaque relevé reste dans l'historique Git, à purger si le dépôt approche 1 Go
-    champs = [c for c in vols[0] if c != "cle"] if vols else []
-    write_json_atomic(DONNEES, {
-        "maj": datetime.now().astimezone().isoformat(timespec="minutes"), "voyageurs": R["voyageurs"],
-        "rayon": R["rayon"], "depart": R["departs"][0], "departs": departs, "villes": villes,
-        "compagnies": {c: compagnies.get(c, c) for c in sorted({v["compagnie"] for v in vols})},
-        "champs": champs, "vols": [[v[c] for c in champs] for v in vols]},
-        ensure_ascii=False, separators=(",", ":"))
+    maj = datetime.now().astimezone().isoformat(timespec="minutes")
+
+    def ecrire_site(lot, chemin):
+        # shortcut: chaque relevé reste dans l'historique Git, à purger si le dépôt approche 1 Go
+        champs = [c for c in lot[0] if c != "cle"] if lot else [c for c in CHAMPS_VOLS if c != "cle"]
+        write_json_atomic(chemin, {
+            "maj": maj, "voyageurs": R["voyageurs"], "rayon": R["rayon"], "depart": R["departs"][0],
+            "departs": departs, "villes": villes,
+            "compagnies": {c: compagnies.get(c, c) for c in sorted({v["compagnie"] for v in lot})},
+            "champs": champs, "vols": [[v[c] for c in champs] for v in lot]},
+            ensure_ascii=False, separators=(",", ":"))
+
+    ecrire_site(vols, DONNEES)
+    try:
+        # Une panne de l'Aller simple ne doit pas bloquer les aller-retour déjà récupérés.
+        bruts_as = chercher_vols(departs, mois, token, aller_simple=True)
+        vols_as = lire_vols(bruts_as, villes, jour, aller_simple=True)
+        plans_as = analyser(vols_as, etat["prix"], jour)
+        ecrire_site(vols_as, DONNEES_ALLER_SIMPLE)
+        print(f"{len(bruts_as)} prix aller simple reçus, {len(vols_as)} vols gardés, {len(plans_as)} bons plans")
+    except Exception as e:
+        print(f"Aller simple indisponible, les aller-retour sont conservés : {e}")
 
     nouveaux = a_envoyer(plans, etat["alertes"], jour, villes)
     try:

@@ -32,6 +32,7 @@ jobs:
         run: |
           python3 -m json.tool reglages.json >/dev/null
           python3 -m json.tool docs/donnees.json >/dev/null
+          [ ! -f docs/donnees-aller-simple.json ] || python3 -m json.tool docs/donnees-aller-simple.json >/dev/null
           python3 -m json.tool docs/visas.json >/dev/null
           python3 -m json.tool docs/guide.json >/dev/null
           [ ! -f historique.json ] || python3 -m json.tool historique.json >/dev/null

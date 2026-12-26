@@ -23,10 +23,11 @@
 </header>
 <div class="bande">
 <form id="f" class="recherche">
+  <label class="champ">Type de voyage<select name="typeVoyage"><option value="ar">Aller-retour</option><option value="as">Aller simple</option></select></label>
   <label class="champ">Départ<select name="de"></select></label>
-  <label class="champ">Aéroports autour<select name="rayonDe"></select></label>
+  <label class="champ">Aéroports de départ<select name="rayonDe"></select></label>
   <label class="champ">Destination<input name="vers" list="lieux" placeholder="Partout, ville ou pays" autocomplete="off"></label>
-  <label class="champ">Aéroports autour<select name="rayonVers"></select></label>
+  <label class="champ">Aéroports d'arrivée<select name="rayonVers"></select></label>
   <div class="champ dates">Dates<button type="button" id="dates" aria-expanded="false" aria-controls="agenda">Toutes les dates</button></div>
   <label class="champ">Durée du séjour<select name="duree"><option value="1-35">Toutes<option value="1-3">1 à 3 nuits<option value="4-6">4 à 6 nuits
     <option value="7-10">1 semaine (7 à 10)<option value="11-20">2 semaines (11 à 20)<option value="21-35">1 mois (21 à 35)</select></label>
@@ -45,9 +46,9 @@
     <fieldset><label class="champ">Prix maximum par personne, €<input form="f" name="budget" type="number" min="0" step="10" placeholder="Sans limite"></label>
       <label class="champ">Durée maximum par trajet<select form="f" name="trajet"><option value="">Toutes<option value="180">3 h<option value="360">6 h<option value="720">12 h<option value="1080">18 h<option value="1440">24 h</select></label></fieldset>
     <fieldset><legend>Départ à l'aller</legend><div id="heureAller"></div></fieldset>
-    <fieldset><legend>Départ au retour</legend><div id="heureRetour"></div></fieldset>
+    <fieldset id="filtres-heure-retour"><legend>Départ au retour</legend><div id="heureRetour"></div></fieldset>
     <fieldset><legend>Compagnies</legend><div id="compagnies" tabindex="0"></div></fieldset>
-    <fieldset><legend>Hôtel</legend><p class="note">Ton budget s'ajoute au total. Les autres choix s'appliquent en ouvrant Booking.</p>
+    <fieldset id="filtres-hotel"><legend>Hôtel</legend><p class="note">Ton budget s'ajoute au total. Les autres choix s'appliquent en ouvrant Booking.</p>
       <label class="champ">Budget par nuit et par personne, €<input form="f" name="hotel" type="number" min="0" step="5" placeholder="Vol seul"></label>
       <label class="champ">Étoiles minimum<select form="f" name="etoiles"><option value="">Toutes<option value="2">2<option value="3">3<option value="4">4<option value="5">5</select></label>
       <label class="champ">Note minimum<select form="f" name="note"><option value="">Toutes<option value="70">7, bien<option value="80">8, très bien<option value="90">9, superbe</select></label>
@@ -72,15 +73,24 @@ const choix = (type, name, value, texte, nombre, checked = false) => {
   return el("label", { className: "choix" }, i, texte, nombre != null ? el("small", {}, nombre.toLocaleString("fr-FR")) : null);
 };
 const coches = name => [...document.querySelectorAll(`input[name=${name}]:checked`)].map(i => i.value);
+const estAllerSimple = () => f.typeVoyage.value === "as";
 
-for (const n of ["rayonDe", "rayonVers"]) f[n].append(new Option("Non", 0), ...[100, 200, 300, 400].map(k => new Option(`Jusqu'à ${k} km`, k)), new Option("Je choisis mes aéroports", "choix"));
+function majMode() {
+  const simple = estAllerSimple();
+  f.duree.disabled = simple; f.duree.closest("label").hidden = simple;
+  $("filtres-hotel").hidden = simple; $("filtres-hotel").disabled = simple;
+  $("filtres-heure-retour").hidden = simple; $("filtres-heure-retour").disabled = simple;
+  if (simple) dates.retour = null;
+}
+
+for (const n of ["rayonDe", "rayonVers"]) f[n].append(new Option("Seulement cette ville", 0), ...[100, 200, 300, 400].map(k => new Option(`Autour : jusqu'à ${k} km`, k)), new Option("Choisir mes aéroports", "choix"));
 $("escales").append(...[["9", "Peu importe"], ["0", "Direct seulement"], ["1", "1 escale maximum"], ["2", "2 escales maximum"]].map(([v, t]) => choix("radio", "escales", v, t, null, v === "9")));
 for (const n of ["heureAller", "heureRetour"]) $(n).append(...["Nuit, 0 h à 6 h", "Matin, 6 h à 12 h", "Après-midi, 12 h à 18 h", "Soir, 18 h à 24 h"].map((t, i) => choix("checkbox", n, i, t)));
 if (matchMedia("(max-width: 900px)").matches) document.querySelector(".filtres").open = false;
 
-charger("donnees.json").then(d => {
-  const { villes, compagnies } = d;
-  const vols = lireVols(d);
+Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch(() => null)]).then(([d, dAS]) => {
+  const { villes } = d, compagnies = { ...(dAS?.compagnies || {}), ...d.compagnies };
+  const vols = [...lireVols(d, "ar"), ...(dAS ? lireVols(dAS, "as") : [])];
   const nom = c => `${villes[c][0]} (${c})`, nomCie = c => compagnies[c] || c;
 
   const nbVols = {}; for (const v of vols) for (const k of [v.vers, "pays " + villes[v.vers][1]]) nbVols[k] = (nbVols[k] || 0) + 1;
@@ -95,7 +105,7 @@ charger("donnees.json").then(d => {
   }
   $("lieux").append(...pays.map(nomPays).sort((a, b) => a.localeCompare(b, "fr")).concat(Object.keys(villes).map(nom)).map(t => new Option(simple(t), t)));
 
-  $("maj").textContent = `Prix aller-retour par personne, relevés le ${new Date(d.maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Ils bougent vite : vérifie avant de réserver.`;
+  $("maj").textContent = `Prix par personne, relevés le ${new Date(d.maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Ils bougent vite : vérifie avant de réserver.`;
   f.de.append(...d.departs.map(c => new Option(nom(c), c, c === d.depart)));
   if (![...f.rayonDe.options].some(o => +o.value === d.rayon)) f.rayonDe.append(new Option(`Jusqu'à ${d.rayon} km`, d.rayon));
   for (const o of f.rayonDe.options) o.defaultSelected = +o.value === d.rayon;
@@ -121,9 +131,12 @@ charger("donnees.json").then(d => {
     }));
   }
   function panneaux() {
+    const depart = villes[f.de.value]?.[0] || "cette ville", arrivee = centreArrivee();
+    f.rayonDe.options[0].textContent = `Seulement ${depart}`;
+    f.rayonVers.options[0].textContent = arrivee ? `Seulement ${villes[arrivee][0]}` : "Seulement cette destination";
     $("mesDeparts").hidden = !manuel("rayonDe"); $("mesArrivees").hidden = !manuel("rayonVers");
     if (manuel("rayonDe")) panneau("mesDeparts", "de", d.departs, "Coche les villes d'où tu acceptes de partir. La distance est comptée depuis ton départ.");
-    if (manuel("rayonVers")) panneau("mesArrivees", "vers", pris.vers, "Écris une ville ou un pays dans Destination : il s'ajoute ici. Décoche ce que tu ne veux pas.", centreArrivee());
+    if (manuel("rayonVers")) panneau("mesArrivees", "vers", Object.keys(villes).filter(c => nbVols[c]), "Coche les aéroports d'arrivée acceptés. La destination saisie est ajoutée automatiquement.", centreArrivee());
   }
   function ajouterArrivee(lieu) {
     centreVers = lieu.ville || null;
@@ -148,9 +161,9 @@ charger("donnees.json").then(d => {
     const l = f.vers.value ? chercherLieu(simple(f.vers.value)) : [];
     if (manuel("rayonVers") && l.length === 1) { ajouterArrivee(l[0]); relancer(); }
   });
-  const total = v => v.prix + v.nuits * f.hotel.value;
+  const total = v => v.prix + (v.type === "as" ? 0 : v.nuits * f.hotel.value);
   const tris = { prix: (a, b) => total(a) - total(b), promo: (a, b) => (a.reference ? a.prix / a.reference : 9) - (b.reference ? b.prix / b.reference : 9) || total(a) - total(b),
-    duree: (a, b) => (a.minutesAller + a.minutesRetour || 1e9) - (b.minutesAller + b.minutesRetour || 1e9), date: (a, b) => a.aller.localeCompare(b.aller) };
+    duree: (a, b) => ((a.minutesAller + (a.minutesRetour || 0)) || 1e9) - ((b.minutesAller + (b.minutesRetour || 0)) || 1e9), date: (a, b) => a.aller.localeCompare(b.aller) };
   const promo = v => v.reference ? el("span", { className: "promo", title: v.source === "trajet" ? "Par rapport au prix habituel de ce trajet" : "Par rapport au prix médian vers cette ville" }, `-${Math.round(100 - 100 * v.prix / v.reference)} %, ${v.source === "trajet" ? "d'habitude" : "médiane"} ${euros(v.reference)}`) : null;
 
   const dates = { aller: null, retour: null, mois: null }, ajd = new Date().toLocaleDateString("sv");
@@ -164,22 +177,23 @@ charger("donnees.json").then(d => {
     if (dates.mois) return [liste.filter(v => v.aller.startsWith(dates.mois)), 0];
     if (!dates.aller) return [liste, 0];
     for (const ecart of [0, 1, 3, 7, 15]) {
-      const dans = (iso, centre) => !centre || (iso.slice(0, 10) >= ajouter(centre, -ecart) && iso.slice(0, 10) <= ajouter(centre, ecart));
-      const r = liste.filter(v => dans(v.aller, dates.aller) && dans(v.retour, dates.retour));
+      const dans = (iso, centre) => !iso || !centre || (iso.slice(0, 10) >= ajouter(centre, -ecart) && iso.slice(0, 10) <= ajouter(centre, ecart));
+      const r = liste.filter(v => dans(v.aller, dates.aller) && (v.type === "as" || dans(v.retour, dates.retour)));
       if (r.length) return [r, ecart];
     }
     return [[], 0];
   }
   function choisirJour(iso) {
-    if (dates.aller && !dates.retour && iso > dates.aller) { dates.retour = iso; $("agenda").hidden = true; }
+    if (!estAllerSimple() && dates.aller && !dates.retour && iso > dates.aller) { dates.retour = iso; $("agenda").hidden = true; }
     else Object.assign(dates, { aller: iso, retour: null });
     dates.mois = null; relancer();
   }
   function agenda(liste) {
-    $("dates").textContent = dates.mois ? nomMois(dates.mois) : !dates.aller ? "Toutes les dates" : jour(dates.aller) + (dates.retour ? " → " + jour(dates.retour) : ", retour libre");
+    const simple = estAllerSimple();
+    $("dates").textContent = dates.mois ? nomMois(dates.mois) : !dates.aller ? "Toutes les dates" : jour(dates.aller) + (!simple && dates.retour ? " → " + jour(dates.retour) : !simple ? ", retour libre" : "");
     $("dates").setAttribute("aria-expanded", !$("agenda").hidden);
     if ($("agenda").hidden) return;
-    const retour = dates.aller && !dates.retour, prix = {};
+    const retour = !simple && dates.aller && !dates.retour, prix = {};
     for (const v of liste) {
       if (retour && !v.aller.startsWith(dates.aller)) continue;
       const j = (retour ? v.retour : v.aller).slice(0, 10); prix[j] = Math.min(total(v), prix[j] ?? Infinity);
@@ -202,7 +216,7 @@ charger("donnees.json").then(d => {
           })));
     };
     $("agenda").replaceChildren(el("div", { className: "barre" },
-      el("p", {}, retour ? `Départ le ${jour(dates.aller)}. Choisis le retour, ou ferme pour le laisser libre.` : "Choisis le départ. Chaque jour montre l'aller-retour le moins cher relevé, en jaune les plus bas."),
+      el("p", {}, retour ? `Départ le ${jour(dates.aller)}. Choisis le retour, ou ferme pour le laisser libre.` : `Choisis le départ. Chaque jour montre le ${simple ? "aller simple" : "aller-retour"} le moins cher relevé, en jaune les plus bas.`),
       bouton("←", () => { moisVu = decaler(moisVu, -1); afficher(); }, { disabled: moisVu <= ajd.slice(0, 7), ariaLabel: "Mois précédent" }),
       bouton("→", () => { moisVu = decaler(moisVu, 1); afficher(); }, { disabled: moisVu >= decaler(ajd.slice(0, 7), 11), ariaLabel: "Mois suivant" }),
       bouton("Effacer", () => { Object.assign(dates, { aller: null, retour: null, mois: null }); relancer(); }), bouton("Fermer", () => { $("agenda").hidden = true; afficher(); })),
@@ -213,29 +227,32 @@ charger("donnees.json").then(d => {
       el("div", { className: "mois" }, blocMois(moisVu), blocMois(decaler(moisVu, 1))));
   }
   function liensDirects(ville, enAvant) { // recherche complète ailleurs, avec l'aéroport le plus courant de chaque ville
-    const courant = (c, k, a) => { const n = {}; for (const v of vols) if (v[k] === c) n[v[a]] = (n[v[a]] || 0) + 1; return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || c; };
+    const courant = (c, k, a) => { const n = {}; for (const v of vols) if (v[k] === c && v.type === (estAllerSimple() ? "as" : "ar")) n[v[a]] = (n[v[a]] || 0) + 1; return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || c; };
     const de = courant(f.de.value, "de", "aeroDe"), vers = courant(ville, "vers", "aeroVers"), court = iso => iso.slice(2).replaceAll("-", "");
-    const aller = dates.aller || (dates.mois ? [dates.mois + "-10", ajd].sort()[1] : ajouter(ajd, 30)), retour = dates.retour || ajouter(aller, +f.duree.value.split("-")[0] > 1 ? +f.duree.value.split("-")[0] : 7);
+    const simple = estAllerSimple(), aller = dates.aller || (dates.mois ? [dates.mois + "-10", ajd].sort()[1] : ajouter(ajd, 30));
+    const retour = simple ? null : dates.retour || ajouter(aller, +f.duree.value.split("-")[0] > 1 ? +f.duree.value.split("-")[0] : 7);
+    const skyscanner = `https://www.skyscanner.fr/transport/vols/${de.toLowerCase()}/${vers.toLowerCase()}/${court(aller)}/${retour ? court(retour) + "/" : ""}`;
     return [lienGoogle({ aller, retour, aeroDe: de, aeroVers: vers }, voyageurs(), enAvant ? "principal" : ""),
-      lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${de.toLowerCase()}/${vers.toLowerCase()}/${court(aller)}/${court(retour)}/`, { adultsv2: voyageurs() })];
+      lien("Skyscanner", skyscanner, { adultsv2: voyageurs() })];
   }
   const voyageurs = () => Math.min(9, Math.max(1, Math.trunc(f.voyageurs.value) || 1));
 
   function filtrer(lieu, rayonVers = f.rayonVers.value) {
-    const proche = (c, centre, rayon) => c === centre || (+rayon && distance(villes[c], villes[centre]) <= +rayon);
+    const simple = estAllerSimple(), proche = (c, centre, rayon) => c === centre || (+rayon && distance(villes[c], villes[centre]) <= +rayon);
     const departs = manuel("rayonDe") ? pris.de : new Set(d.departs.filter(c => proche(c, f.de.value, f.rayonDe.value)));
-    const arrivees = manuel("rayonVers") && pris.vers.size ? pris.vers : !lieu ? null : new Set(Object.keys(villes).filter(c => lieu.pays ? villes[c][1] === lieu.pays : proche(c, lieu.ville, rayonVers)));
+    const arrivees = manuel("rayonVers") ? pris.vers : !lieu ? null : new Set(Object.keys(villes).filter(c => lieu.pays ? villes[c][1] === lieu.pays : proche(c, lieu.ville, rayonVers)));
     const [min, max] = f.duree.value.split("-").map(Number), escales = +coches("escales")[0];
     const cies = new Set(coches("cie")), hA = coches("heureAller"), hR = coches("heureRetour"), tranche = iso => String(Math.floor(iso.slice(11, 13) / 6));
-    return vols.filter(v => departs.has(v.de) && (!arrivees || arrivees.has(v.vers)) && v.nuits >= min && v.nuits <= max && v.escales <= escales
-      && (!f.budget.value || total(v) <= +f.budget.value) && (!f.trajet.value || (v.minutesAller && Math.max(v.minutesAller, v.minutesRetour) <= +f.trajet.value))
-      && (!hA.length || hA.includes(tranche(v.aller))) && (!hR.length || hR.includes(tranche(v.retour)))
+    return vols.filter(v => v.type === (simple ? "as" : "ar") && departs.has(v.de) && (!arrivees || arrivees.has(v.vers)) && v.escales <= escales
+      && (simple || (v.nuits >= min && v.nuits <= max)) && (!f.budget.value || total(v) <= +f.budget.value)
+      && (!f.trajet.value || (v.minutesAller && (simple ? v.minutesAller : Math.max(v.minutesAller, v.minutesRetour || 0)) <= +f.trajet.value))
+      && (!hA.length || hA.includes(tranche(v.aller))) && (simple || !hR.length || hR.includes(tranche(v.retour)))
       && (!cies.size || cies.has(v.compagnie)) && (!f.promo.checked || v.reference)).sort(tris[f.tri.value]);
   }
   function carteVille([v, n]) {
     const b = el("button", { type: "button", className: "ville", onclick: () => { f.vers.value = nom(v.vers); afficher(); $("titre").scrollIntoView({ block: "center" }); } },
       el("h3", {}, villes[v.vers][0]), el("span", { className: "note" }, nomPays(villes[v.vers][1])), el("span", { className: "prix" }, euros(total(v))), promo(v),
-      el("span", {}, `Depuis ${villes[v.de][0]}`), el("span", { className: "note" }, `${jour(v.aller)}, ${pluriel(v.nuits, "nuit")}, ${texteEscales(v.escales).toLowerCase()}`),
+      el("span", {}, `Depuis ${villes[v.de][0]}`), el("span", { className: "note" }, `${jour(v.aller)}, ${v.type === "as" ? "aller simple" : pluriel(v.nuits, "nuit")}, ${texteEscales(v.escales).toLowerCase()}`),
       n > 1 ? el("span", { className: "note" }, `${pluriel(n, "vol")} à comparer`) : null);
     return el("li", {}, b);
   }
@@ -244,20 +261,23 @@ charger("donnees.json").then(d => {
       el("div", { className: "ligne" }, jour(date), el("i", {}, ...Array.from({ length: escales }, () => el("s"))), `${texteEscales(escales)}, ${temps(minutes)}`), el("div", {}, el("b", {}, vers)));
   }
   function carteVol(v) {
-    const n = voyageurs(), court = iso => iso.slice(2, 10).replaceAll("-", "");
+    const n = voyageurs(), court = iso => iso.slice(2, 10).replaceAll("-", ""), simple = v.type === "as";
     const nflt = [f.etoiles.value && [1, 2, 3, 4, 5].filter(e => e >= f.etoiles.value).map(e => "class=" + e).join(";"), f.note.value && "review_score=" + f.note.value,
       f.dejeuner.checked && "mealplan=1", f.annulation.checked && "fc=2"].filter(Boolean).join(";");
+    const skyscanner = `https://www.skyscanner.fr/transport/vols/${v.aeroDe.toLowerCase()}/${v.aeroVers.toLowerCase()}/${court(v.aller)}/${simple ? "" : court(v.retour) + "/"}`;
     return el("li", { className: "vol" },
       el("div", { className: "trajets" }, el("h3", {}, `${villes[v.de][0]} → ${villes[v.vers][0]}`),
-        trajet(v.aller, v.aeroDe, v.aeroVers, v.minutesAller, v.escalesAller), trajet(v.retour, v.aeroVers, v.aeroDe, v.minutesRetour, v.escalesRetour),
-        el("p", { className: "note" }, `${nomCie(v.compagnie)}, ${pluriel(v.nuits, "nuit")} sur place`)),
-      el("div", { className: "achat" }, el("div", {}, el("p", { className: "prix" }, euros(total(v))), el("p", { className: "note" }, n > 1 ? `par personne, vol à ${euros(v.prix * n)} pour ${n}` : "par personne"), +f.hotel.value ? el("p", { className: "note" }, `vol ${euros(v.prix)} + hôtel estimé ${euros(v.nuits * f.hotel.value)}`) : null, promo(v)),
+        trajet(v.aller, v.aeroDe, v.aeroVers, v.minutesAller, v.escalesAller), simple ? null : trajet(v.retour, v.aeroVers, v.aeroDe, v.minutesRetour, v.escalesRetour),
+        el("p", { className: "note" }, `${nomCie(v.compagnie)}, ${simple ? "aller simple" : pluriel(v.nuits, "nuit") + " sur place"}`)),
+      el("div", { className: "achat" }, el("div", {}, el("p", { className: "prix" }, euros(total(v))), el("p", { className: "note" }, simple ? "aller simple par personne" : n > 1 ? `par personne, vol à ${euros(v.prix * n)} pour ${n}` : "par personne"), !simple && +f.hotel.value ? el("p", { className: "note" }, `vol ${euros(v.prix)} + hôtel estimé ${euros(v.nuits * f.hotel.value)}`) : null, promo(v)),
         lienGoogle(v, n, "principal"),
-        lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${v.aeroDe.toLowerCase()}/${v.aeroVers.toLowerCase()}/${court(v.aller)}/${court(v.retour)}/`, { adultsv2: n }),
-        lienHotels(villes[v.vers], v.arrivee, v.retour, n, 1, nflt)));
+        lien("Skyscanner", skyscanner, { adultsv2: n }),
+        simple ? null : lienHotels(villes[v.vers], v.arrivee, v.retour, n, 1, nflt)));
   }
   function afficher() {
-    const saisie = simple(f.vers.value), choixLieux = saisie ? chercherLieu(saisie) : [], lieu = choixLieux.length === 1 ? choixLieux[0] : null, partout = !lieu || lieu.pays;
+    const saisie = simple(f.vers.value), choixLieux = saisie ? chercherLieu(saisie) : [], lieu = choixLieux.length === 1 ? choixLieux[0] : null, partout = !lieu || lieu.pays, allerSimple = estAllerSimple();
+    majMode();
+    $("maj").textContent = `Prix ${allerSimple ? "aller simple" : "aller-retour"} par personne, relevés le ${new Date(d.maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Ils bougent vite : vérifie avant de réserver.`;
     $("retour").hidden = !saisie;
     for (const o of f.rayonVers.options) o.disabled = !!partout && +o.value > 0;
     $("visa").replaceChildren();
@@ -268,10 +288,7 @@ charger("donnees.json").then(d => {
       $("aide").replaceChildren(...choixLieux.map(l => el("button", { type: "button", className: "discret", onclick: () => { f.vers.value = l.texte; if (manuel("rayonVers")) ajouterArrivee(l); relancer(); } }, l.texte)));
       $("plus").hidden = true; return $("liste").replaceChildren();
     }
-    let tous = filtrer(lieu), voisins = 0;
-    if (!tous.length && !partout) for (const km of [150, 300]) { // ville sans aucun prix : on propose les aéroports voisins
-      if (km > (+f.rayonVers.value || 0) && (tous = filtrer(lieu, km)).length) { voisins = km; break; }
-    }
+    const tous = filtrer(lieu);
     const [trouves, ecart] = garderDates(tous);
     agenda(tous);
     let cartes = trouves;
@@ -279,16 +296,18 @@ charger("donnees.json").then(d => {
       const m = new Map(); for (const v of trouves) m.has(v.vers) ? m.get(v.vers)[1]++ : m.set(v.vers, [v, 1]);
       cartes = [...m.values()];
     }
-    $("titre").textContent = !trouves.length ? "Aucun vol relevé" : partout ? pluriel(cartes.length, "destination") + (lieu ? ` : ${nomPays(lieu.pays)}` : "") : voisins ? `${pluriel(trouves.length, "vol")} près de ${villes[lieu.ville][0]}` : `${pluriel(trouves.length, "vol")} vers ${villes[lieu.ville][0]}` + (+f.rayonVers.value ? " et autour" : "");
-    $("bilan").textContent = !trouves.length ? "Mes relevés n'ont rien avec ces critères, mais il existe peut-être des vols." : (voisins ? `Aucun prix relevé pour ${villes[lieu.ville][0]} même : voici les aéroports à moins de ${voisins} km. ` : "") + (ecart ? `Rien aux dates exactes : voici les vols à ${ecart} jour${ecart > 1 ? "s" : ""} près. ` : "") + (+f.hotel.value ? "Total estimé par personne, vol et hôtel." : "Prix du vol aller-retour par personne.");
-    $("aide").replaceChildren(...(trouves.length ? [] : [el("button", { type: "button", className: "discret", onclick: sansFiltres }, "Enlever les filtres")]),
-      ...(partout ? [] : [el("span", {}, trouves.length && !voisins ? "Voir tous les vols en direct :" : "Prix en direct pour cette recherche :"), ...liensDirects(lieu.ville, !trouves.length || voisins)]));
+    const typeTexte = allerSimple ? "aller simple" : "aller-retour";
+    $("titre").textContent = !trouves.length ? `Aucun vol ${typeTexte} relevé` : partout ? pluriel(cartes.length, "destination") + (lieu ? ` : ${nomPays(lieu.pays)}` : "") : `${pluriel(trouves.length, "vol")} vers ${villes[lieu.ville][0]}` + (+f.rayonVers.value ? " et autour" : "");
+    $("bilan").textContent = !trouves.length ? `Aucun prix ${typeTexte} relevé avec ces dates et ces aéroports. Les vols peuvent exister dans les liens en direct ci-dessous.` : (ecart ? `Rien aux dates exactes : voici les vols à ${ecart} jour${ecart > 1 ? "s" : ""} près. ` : "") + (allerSimple ? "Prix d’aller simple par personne." : +f.hotel.value ? "Total estimé par personne, vol et hôtel." : "Prix du vol aller-retour par personne.");
+    const élargissements = !trouves.length && !partout && !manuel("rayonVers") ? [150, 300].filter(km => +f.rayonVers.value < km).map(km => el("button", { type: "button", className: "discret", onclick: () => { f.rayonVers.value = String(km); relancer(); } }, `Élargir à ${km} km`)) : [];
+    $("aide").replaceChildren(...(trouves.length ? [] : [el("button", { type: "button", className: "discret", onclick: sansFiltres }, "Enlever les filtres")]), ...élargissements,
+      ...(partout ? [] : [el("span", {}, trouves.length ? "Voir tous les vols en direct :" : "Prix en direct pour cette recherche :"), ...liensDirects(lieu.ville, !trouves.length)]));
     $("liste").className = partout ? "villes" : "";
     $("liste").replaceChildren(...cartes.slice(0, limite).map(partout ? carteVille : carteVol));
     $("plus").hidden = cartes.length <= limite;
     synchroniserURL();
   }
-  const CHAMPS_URL = { de: "de", vers: "vers", rayonDe: "rayonDe", rayonVers: "rayonVers", duree: "duree", budget: "budget", hotel: "hotel", tri: "tri" };
+  const CHAMPS_URL = { de: "de", vers: "vers", rayonDe: "rayonDe", rayonVers: "rayonVers", type: "typeVoyage", duree: "duree", budget: "budget", hotel: "hotel", tri: "tri" };
   function synchroniserURL() {
     const params = new URLSearchParams();
     for (const [cle, nom] of Object.entries(CHAMPS_URL)) {
@@ -315,6 +334,8 @@ charger("donnees.json").then(d => {
     }
     const mois = params.get("mois");
     if (mois && /^\d{4}-\d{2}$/.test(mois)) dates.mois = mois;
+    if (!["ar", "as"].includes(f.typeVoyage.value)) f.typeVoyage.value = "ar";
+    if (estAllerSimple()) dates.retour = null;
     f.promo.checked = params.get("promo") === "1";
     if (params.has("departs")) {
       f.rayonDe.value = "choix";

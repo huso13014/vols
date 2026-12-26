@@ -30,6 +30,23 @@ class TestAPIRobust(unittest.TestCase):
                 self.assertIsNone(vols.lire_vol({**VOL, champ: valeur}, VILLES, JOUR))
         self.assertEqual(len(vols.lire_vols([VOL, {"price": 20}], VILLES, JOUR)), 1)
 
+    def test_aller_simple_sans_champs_retour(self):
+        brut = {k: v for k, v in VOL.items() if k not in ("return_at", "duration_back", "return_transfers")}
+        v = vols.lire_vol(brut, VILLES, JOUR, aller_simple=True)
+        self.assertEqual((v["cle"], v["type"], v["retour"], v["nuits"]), ("PAR-BCN-AS", "as", None, 0))
+        self.assertEqual((v["escalesRetour"], v["minutesRetour"]), (0, 0))
+        self.assertEqual(len(vols.lire_vols([brut], VILLES, JOUR, aller_simple=True)), 1)
+        self.assertIsNone(vols.lire_vol(brut, VILLES, JOUR))
+
+    def test_parametre_one_way(self):
+        urls = []
+        def faux_get_json(url, headers=None, **kwargs):
+            urls.append(url)
+            return {"success": True, "data": []}
+        with patch("vols.get_json", side_effect=faux_get_json), patch("vols.LIMITATEUR.attendre"):
+            vols.chercher_page("PAR", "2027-03-01", "true", "jeton", aller_simple=True)
+        self.assertIn("one_way=true", urls[0])
+
     def test_villes_invalides_ignorées(self):
         donnees = [{"code": "PAR", "name": "Paris", "country_code": "FR", "has_flightable_airport": True,
                     "coordinates": {"lat": 48.86, "lon": 2.35}},

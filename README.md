@@ -1,6 +1,6 @@
 # Nos vols pas chers
 
-Trois fois par jour, relève les aller-retours les moins chers, envoie les grosses baisses sur Telegram et met à jour une page de recherche (durée, dates, budget, aéroports proches, hôtel).
+Trois fois par jour, relève les aller-retours et aller simple les moins chers, envoie les grosses baisses d’aller-retour sur Telegram et met à jour une page de recherche (type de voyage, durée, dates, budget, aéroports proches ou choix manuel, hôtel).
 
 ## Installation
 
@@ -46,5 +46,5 @@ Tous les membres du groupe peuvent changer les réglages. Les messages venant d'
 ## Pages du site
 
 - `docs/index.html` : atlas interactif avec globe, zoom et carnet de bord.
-- `docs/recherche.html` : recherche classique de vols avec tous les filtres ; les filtres, dates et aéroports sont partageables via l’URL.
+- `docs/recherche.html` : recherche classique de vols avec les choix aller simple/aller-retour, les aéroports exacts ou autour de la ville, et tous les filtres ; les filtres, dates et aéroports sont partageables via l’URL. Les aller simple sont lus dans `docs/donnees-aller-simple.json`, séparément de l’atlas et de l’assistant qui restent centrés sur les aller-retour.
 - `docs/globe.html` : redirection vers l'atlas pour conserver les anciens liens.
