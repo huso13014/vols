@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Nos vols pas chers</title>
+<style>
+:root { color-scheme: light dark; --accent: light-dark(#b3340f, #ff9a73); --bord: light-dark(#c9ced5, #444c56); }
+* { box-sizing: border-box; }
+body { font: 16px/1.45 system-ui, sans-serif; max-width: 70rem; margin: 0 auto; padding: 2rem 1rem;
+  background: light-dark(#fff, #15191e); color: light-dark(#1b2026, #e9ecef); }
+h1, h2, p { margin: 0; } h2 { font-size: 1.1rem; }
+form, ul { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+form { margin: 1.5rem 0; padding-bottom: 1.5rem; border-bottom: 1px solid var(--bord); align-items: end; }
+label { display: block; } label.case { padding: .5rem 0; }
+label:not(.case) > :is(input, select) { display: block; width: 100%; height: 2.6rem; margin-top: .25rem; padding: 0 .6rem;
+  font: inherit; color: inherit; background: transparent; border: 1px solid var(--bord); border-radius: 6px; }
+option { background: light-dark(#fff, #15191e); }
+ul { list-style: none; padding: 0; margin: 1rem 0; }
+li { padding: 1rem; border: 1px solid var(--bord); border-radius: 8px; }
+.prix { font-size: 1.75rem; font-weight: 700; }
+.promo { color: var(--accent); font-weight: 700; }
+a { color: var(--accent); display: inline-block; padding: .4rem 1rem .4rem 0; }
+</style></head><body>
+<h1>Nos vols pas chers</h1>
+<p>Prix aller-retour par personne, vus dans les 48 h avant le relevé<span id="jour"></span>. Vérifie avant de réserver.</p>
+<form id="f">
+  <label>Départ<select name="de"></select></label>
+  <label>Aéroports autour du départ<select name="rayonDe">
+    <option value="0">Non<option value="100">Jusqu'à 100 km<option value="200">Jusqu'à 200 km<option value="300">Jusqu'à 300 km<option value="400">Jusqu'à 400 km</select></label>
+  <label>Destination<input name="vers" list="villes" placeholder="Partout" autocomplete="off"></label>
+  <label>Aéroports autour de l'arrivée<select name="rayonVers">
+    <option value="0">Non<option value="100">Jusqu'à 100 km<option value="200">Jusqu'à 200 km<option value="300">Jusqu'à 300 km</select></label>
+  <label>Durée<select name="duree">
+    <option value="1-35">Toutes<option value="1-3">1 à 3 nuits<option value="4-6">4 à 6 nuits
+    <option value="7-10">1 semaine (7 à 10 nuits)<option value="11-20">2 semaines (11 à 20 nuits)
+    <option value="21-35">1 mois (21 à 35 nuits)</select></label>
+  <label>Départ à partir du<input name="apres" type="date"></label>
+  <label>Retour au plus tard le<input name="avant" type="date"></label>
+  <label>Voyageurs<input name="voyageurs" type="number" min="1" max="16"></label>
+  <label>Hôtel, € par nuit et par personne<input name="hotel" type="number" min="0" placeholder="Vol seul"></label>
+  <label>Budget max par personne, €<input name="budget" type="number" min="0" placeholder="Sans limite"></label>
+  <label class="case"><input name="direct" type="checkbox"> Vols directs</label>
+  <label class="case"><input name="promo" type="checkbox"> Bons plans seulement</label>
+</form>
+<datalist id="villes"></datalist>
+<p id="bilan" role="status">Chargement…</p>
+<ul id="liste"></ul>
+<script>
+const $ = id => document.getElementById(id), f = $("f").elements;
+const dateFr = iso => iso.split("-").reverse().join("/");
+const simple = s => s.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+const euros = n => Math.round(n) + " €";
+
+function distance(a, b) {
+  const r = Math.PI / 180;
+  return 12742 * Math.asin(Math.sqrt(Math.sin((b[2] - a[2]) * r / 2) ** 2
+    + Math.cos(a[2] * r) * Math.cos(b[2] * r) * Math.sin((b[3] - a[3]) * r / 2) ** 2));
+}
+function el(tag, texte, props = {}) {
+  return Object.assign(document.createElement(tag), { textContent: texte, ...props });
+}
+function lien(texte, base, params) {
+  return el("a", texte, { href: base + "?" + new URLSearchParams(params), target: "_blank", rel: "noopener" });
+}
+
+fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.status; return r.json(); }).then(({ jour, voyageurs, rayon, depart, departs, villes, vols }) => {
+  const nom = c => `${villes[c][0]} (${c})`;
+  const codes = {};
+  for (const c in villes) {
+    const n = simple(villes[c][0]);
+    codes[simple(nom(c))] = c;
+    codes[n] = n in codes ? null : c; // nom porté par plusieurs villes : il faut choisir dans la liste
+  }
+  $("jour").textContent = " du " + dateFr(jour);
+  f.de.append(...departs.map(c => new Option(nom(c), c)));
+  f.de.value = depart;
+  f.voyageurs.value = voyageurs;
+  if (![...f.rayonDe.options].some(o => +o.value === rayon)) f.rayonDe.append(new Option(`Jusqu'à ${rayon} km`, rayon));
+  f.rayonDe.value = rayon;
+  $("villes").append(...Object.keys(villes).map(c => new Option(simple(nom(c)), nom(c))));
+
+  function afficher() {
+    const saisie = simple(f.vers.value), vers = codes[saisie];
+    if (saisie && !vers) {
+      $("bilan").textContent = "Choisis la destination dans la liste proposée.";
+      return $("liste").replaceChildren();
+    }
+    const proche = (c, centre, rayon) => c === centre || (+rayon && distance(villes[c], villes[centre]) <= +rayon);
+    const [min, max] = f.duree.value.split("-").map(Number);
+    const total = v => v.prix + v.nuits * f.hotel.value;
+    const trouves = vols.filter(v => proche(v.de, f.de.value, f.rayonDe.value)
+      && (!vers || proche(v.vers, vers, f.rayonVers.value))
+      && v.nuits >= min && v.nuits <= max
+      && (!f.apres.value || v.aller >= f.apres.value) && (!f.avant.value || v.retour <= f.avant.value)
+      && (!f.budget.value || total(v) <= +f.budget.value)
+      && (!f.direct.checked || v.escales === 0) && (!f.promo.checked || v.habituel)
+    ).sort((a, b) => total(a) - total(b));
+
+    $("bilan").textContent = !trouves.length ? "Aucun vol relevé avec ces filtres. Essaie d'élargir la durée ou la distance."
+      : `${trouves.length} résultat(s), du moins cher au plus cher` + (trouves.length > 100 ? " (100 premiers affichés)" : "");
+    $("liste").replaceChildren(...trouves.slice(0, 100).map(v => {
+      const li = el("li", "");
+      li.append(el("h2", nom(v.vers)), el("p", euros(total(v)), { className: "prix" }));
+      if (+f.hotel.value) li.append(el("p", `Vol ${euros(v.prix)} + hôtel estimé ${euros(v.nuits * f.hotel.value)}`));
+      if (v.habituel) li.append(el("p", `Vol à -${Math.round(100 - 100 * v.prix / v.habituel)} % (d'habitude ${euros(v.habituel)})`, { className: "promo" }));
+      li.append(el("p", `Depuis ${nom(v.de)}, ${v.escales ? v.escales + " escale(s)" : "direct"}`),
+        el("p", `${dateFr(v.aller)} au ${dateFr(v.retour)}, ${v.nuits} nuit(s)`),
+        lien("Voir le vol", "https://www.google.com/travel/flights",
+          { q: `Flights from ${v.de} to ${v.vers} on ${v.aller} through ${v.retour}`, curr: "EUR", hl: "fr" }),
+        lien("Voir les hôtels", "https://www.booking.com/searchresults.fr.html",
+          { ss: villes[v.vers].slice(0, 2).join(", "), checkin: v.aller, checkout: v.retour,
+            group_adults: f.voyageurs.value || 1, no_rooms: 1, order: "price" }));
+      return li;
+    }));
+  }
+  $("f").addEventListener("input", afficher);
+  $("f").addEventListener("submit", e => e.preventDefault());
+  afficher();
+}).catch(e => { console.error(e); $("bilan").textContent = "Pas encore de données : lance d'abord le relevé des prix (voir README)."; });
+</script></body></html>

@@ -1,0 +1,7 @@
+{
+  "departs": ["MRS"],
+  "rayon": 400,
+  "baisse": 40,
+  "voyageurs": 2,
+  "mois": 6
+}

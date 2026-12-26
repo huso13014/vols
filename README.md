@@ -1,0 +1,33 @@
+# Nos vols pas chers
+
+Trois fois par jour, relève les aller-retours les moins chers, envoie les grosses baisses sur Telegram et met à jour une page de recherche (durée, dates, budget, aéroports proches, hôtel).
+
+## Installation
+
+1. **Réglages de départ** : Marseille et 400 km autour. Tu pourras tout changer depuis Telegram.
+2. **GitHub** : crée un dépôt **public** (nécessaire pour la page gratuite) et mets-y tous les fichiers, y compris le dossier `.github`.
+3. **Page web** : Settings → Pages → Deploy from a branch → `main`, dossier `/docs`. L'adresse sera `https://TON-PSEUDO.github.io/NOM-DU-DEPOT/`. Elle affiche « Pas encore de données » jusqu'au premier relevé.
+4. **Clé des vols** : crée un compte sur travelpayouts.com, donne l'adresse de ta page web quand il demande ton site, rejoins le programme Aviasales, puis copie le jeton dans Profile → API token.
+5. **Bot Telegram** : écris à `@BotFather`, envoie `/newbot` et copie le jeton reçu.
+6. **Groupe Telegram** : crée un groupe avec tes amis, ajoute le bot et envoie `/start` dans le groupe. Ouvre ensuite `https://api.telegram.org/bot<TON_JETON>/getUpdates` dans ton navigateur et copie le nombre après `"chat":{"id":` (avec le signe moins).
+7. **Clés secrètes** : dans Settings → Secrets and variables → Actions, ajoute `TRAVELPAYOUTS_TOKEN`, `TELEGRAM_TOKEN` et `TELEGRAM_CHAT_ID`. Ne les écris jamais dans un fichier.
+8. **Premier lancement** : onglet Actions → Vols pas chers → Run workflow.
+
+La page liste les vols les moins chers dès le premier lancement. Les alertes commencent après 7 jours de relevés.
+
+Le prix de l'hôtel est une estimation faite avec le budget par nuit que tu indiques. Le lien ouvre Booking aux mêmes dates pour voir les vrais prix.
+
+## Changer les réglages depuis Telegram
+
+Envoie ces commandes dans le groupe. Le bot répond en général en 10 à 30 minutes, puis relance une recherche si un réglage a changé.
+
+| Commande | Effet |
+|---|---|
+| `/reglages` | Voir les réglages |
+| `/departs Marseille, Paris` | Villes de départ (5 max, remplace la liste) |
+| `/rayon 400` | Distance des aéroports proches, en km (0 à 600) |
+| `/baisse 40` | Baisse minimum pour une alerte, en % |
+| `/voyageurs 2` | Nombre de personnes pour les liens hôtel |
+| `/mois 6` | Nombre de mois surveillés |
+
+Tous les membres du groupe peuvent changer les réglages. Les messages venant d'ailleurs sont ignorés.

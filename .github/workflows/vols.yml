@@ -1,0 +1,30 @@
+name: Vols pas chers
+on:
+  schedule:
+    - cron: "17 6,11,17 * * *" # relevé des prix, heures UTC
+    - cron: "3-59/10 * * * *" # lecture des commandes Telegram
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: vols
+jobs:
+  chercher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }} # dernière version, même si ce lancement a attendu son tour
+      - run: python3 -m unittest
+      - run: python3 vols.py ${{ github.event.schedule == '3-59/10 * * * *' && 'commandes' || '' }}
+        env:
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Enregistrer l'historique et la page
+        if: always() # garde les relevés même si Telegram a échoué
+        run: |
+          git config user.name "vols-bot"
+          git config user.email "vols-bot@users.noreply.github.com"
+          git add reglages.json docs
+          [ ! -f historique.json ] || git add historique.json
+          git diff --cached --quiet || { git commit -m "Relevé des prix" && git push; }
