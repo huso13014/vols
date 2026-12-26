@@ -107,19 +107,26 @@ charger("donnees.json").then(d => {
   let limite = PAGE, regleVisa = null;
   // Aéroports choisis à la main : cochés dans les deux panneaux, sinon le rayon en km s'applique
   const pris = { de: new Set(), vers: new Set() }, manuel = n => f[n].value === "choix";
-  function panneau(id, cle, codes, aide) {
-    const centre = f.de.value, liste = [...codes].map(c => [c, Math.round(distance(villes[c], villes[centre]))]).sort((a, b) => a[1] - b[1]);
+  let centreVers = null;
+  function centreArrivee() {
+    const choix = f.vers.value ? chercherLieu(simple(f.vers.value)) : [];
+    return choix.length === 1 && choix[0].ville ? choix[0].ville : centreVers;
+  }
+  function panneau(id, cle, codes, aide, centre = f.de.value) {
+    const liste = [...codes].map(c => [c, centre && villes[centre] ? Math.round(distance(villes[c], villes[centre])) : null])
+      .sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity));
     $(id).replaceChildren($(id).querySelector("legend"), el("p", { className: "note" }, aide), ...liste.map(([c, km]) => {
       const i = el("input", { type: "checkbox", checked: pris[cle].has(c), onchange: () => { i.checked ? pris[cle].add(c) : pris[cle].delete(c); } });
-      return el("label", { className: "choix" }, i, nom(c), el("small", {}, `${km} km`));
+      return el("label", { className: "choix" }, i, nom(c), el("small", {}, km == null ? "" : `${km} km`));
     }));
   }
   function panneaux() {
     $("mesDeparts").hidden = !manuel("rayonDe"); $("mesArrivees").hidden = !manuel("rayonVers");
     if (manuel("rayonDe")) panneau("mesDeparts", "de", d.departs, "Coche les villes d'où tu acceptes de partir. La distance est comptée depuis ton départ.");
-    if (manuel("rayonVers")) panneau("mesArrivees", "vers", pris.vers, "Écris une ville ou un pays dans Destination : il s'ajoute ici. Décoche ce que tu ne veux pas.");
+    if (manuel("rayonVers")) panneau("mesArrivees", "vers", pris.vers, "Écris une ville ou un pays dans Destination : il s'ajoute ici. Décoche ce que tu ne veux pas.", centreArrivee());
   }
   function ajouterArrivee(lieu) {
+    centreVers = lieu.ville || null;
     for (const c of Object.keys(villes)) if (lieu.pays ? villes[c][1] === lieu.pays && nbVols[c] : c === lieu.ville) pris.vers.add(c);
     f.vers.value = ""; panneaux();
   }
@@ -131,11 +138,12 @@ charger("donnees.json").then(d => {
   });
   f.rayonVers.addEventListener("input", () => {
     const l = f.vers.value ? chercherLieu(simple(f.vers.value)) : [];
-    if (!manuel("rayonVers")) kmVers = f.rayonVers.value;
-    else { pris.vers.clear(); if (l.length === 1) { if (l[0].ville) for (const c of Object.keys(villes).filter(pres(l[0].ville, kmVers))) pris.vers.add(c); ajouterArrivee(l[0]); } }
+    if (!manuel("rayonVers")) { kmVers = f.rayonVers.value; centreVers = null; }
+    else { pris.vers.clear(); centreVers = null; if (l.length === 1) { if (l[0].ville) for (const c of Object.keys(villes).filter(pres(l[0].ville, kmVers))) pris.vers.add(c); ajouterArrivee(l[0]); } }
     panneaux();
   });
   f.de.addEventListener("input", () => { if (manuel("rayonDe")) pris.de.add(f.de.value); panneaux(); });
+  f.vers.addEventListener("input", () => { centreVers = null; if (manuel("rayonVers")) pris.vers.clear(); panneaux(); });
   f.vers.addEventListener("change", () => {
     const l = f.vers.value ? chercherLieu(simple(f.vers.value)) : [];
     if (manuel("rayonVers") && l.length === 1) { ajouterArrivee(l[0]); relancer(); }
@@ -216,7 +224,7 @@ charger("donnees.json").then(d => {
   function filtrer(lieu, rayonVers = f.rayonVers.value) {
     const proche = (c, centre, rayon) => c === centre || (+rayon && distance(villes[c], villes[centre]) <= +rayon);
     const departs = manuel("rayonDe") ? pris.de : new Set(d.departs.filter(c => proche(c, f.de.value, f.rayonDe.value)));
-    const arrivees = !lieu ? manuel("rayonVers") && pris.vers.size ? pris.vers : null : new Set(Object.keys(villes).filter(c => lieu.pays ? villes[c][1] === lieu.pays : proche(c, lieu.ville, rayonVers)));
+    const arrivees = manuel("rayonVers") && pris.vers.size ? pris.vers : !lieu ? null : new Set(Object.keys(villes).filter(c => lieu.pays ? villes[c][1] === lieu.pays : proche(c, lieu.ville, rayonVers)));
     const [min, max] = f.duree.value.split("-").map(Number), escales = +coches("escales")[0];
     const cies = new Set(coches("cie")), hA = coches("heureAller"), hR = coches("heureRetour"), tranche = iso => String(Math.floor(iso.slice(11, 13) / 6));
     return vols.filter(v => departs.has(v.de) && (!arrivees || arrivees.has(v.vers)) && v.nuits >= min && v.nuits <= max && v.escales <= escales
@@ -283,7 +291,7 @@ charger("donnees.json").then(d => {
   const sansFiltres = () => { const garde = ["de", "vers", ...["rayonDe", "rayonVers"].filter(manuel)].map(n => [n, f[n].value]); Object.assign(dates, { aller: null, retour: null, mois: null }); $("f").reset(); for (const [n, v] of garde) f[n].value = v; };
   $("dates").onclick = () => { $("agenda").hidden = !$("agenda").hidden; if (dates.aller || dates.mois) moisVu = (dates.aller || dates.mois).slice(0, 7); afficher(); };
   document.addEventListener("input", relancer);
-  $("f").addEventListener("reset", () => { Object.assign(dates, { aller: null, retour: null, mois: null }); setTimeout(() => { panneaux(); relancer(); }); });
+  $("f").addEventListener("reset", () => { Object.assign(dates, { aller: null, retour: null, mois: null }); centreVers = null; pris.vers.clear(); pris.de.clear(); setTimeout(() => { panneaux(); relancer(); }); });
   $("f").addEventListener("submit", e => e.preventDefault());
   $("plus").onclick = () => { limite += PAGE; afficher(); };
   $("retour").onclick = () => { f.vers.value = ""; relancer(); };
