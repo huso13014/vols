@@ -74,6 +74,10 @@ class TestVols(unittest.TestCase):
         m = vols.message(p, {**VILLES, "BCN": ["<b>&", "ES", 0, 0]}, {}, {})
         self.assertIn("&lt;b&gt;&amp;", m)
         self.assertIn("-40%", m)
+        with patch.dict(vols.R, voyageurs=2):
+            self.assertIn("Soit 120 € pour 2", vols.message(p, VILLES, {}, {}))
+        with patch.dict(vols.R, voyageurs=1):
+            self.assertNotIn("Soit", vols.message(p, VILLES, {}, {}))
 
     def test_aeroports_proches(self):
         self.assertAlmostEqual(vols.distance_km(VILLES["PAR"], VILLES["LIL"]), 203, delta=3)

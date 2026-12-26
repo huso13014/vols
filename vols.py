@@ -208,7 +208,9 @@ def message(p, villes, compagnies, pays):
     compare = "prix habituel" if p["source"] == "trajet" else f"prix médian vers {vers}"
     aller, retour = (datetime.fromisoformat(p[c]) for c in ("aller", "retour"))
     acces = f'Compte environ {p["acces"]} € pour aller à {de} et revenir\n' if p["acces"] else ""
-    return (f'✈️ <b>{de} → {vers} : {p["prix"]} € A/R</b>\n'
+    n = R["voyageurs"]
+    total = f'Soit {p["prix"] * n} € pour {n}, le total affiché par Google Flights\n' if n > 1 else ""
+    return (f'✈️ <b>{de} → {vers} : {p["prix"]} € A/R par personne</b>\n{total}'
             f'-{1 - p["prix"] / p["reference"]:.0%} ({compare} : {p["reference"]} €)\n'
             f'{acces}'
             f'Aller {aller:%d/%m/%Y à %H:%M}, {texte_escales(p["escalesAller"])}\n'

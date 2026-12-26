@@ -215,7 +215,7 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
       el("div", { className: "trajets" }, el("h3", {}, `${villes[v.de][0]} → ${villes[v.vers][0]}`),
         trajet(v.aller, v.aeroDe, v.aeroVers, v.minutesAller, v.escalesAller), trajet(v.retour, v.aeroVers, v.aeroDe, v.minutesRetour, v.escalesRetour),
         el("p", { className: "note" }, `${nomCie(v.compagnie)}, ${pluriel(v.nuits, "nuit")} sur place`)),
-      el("div", { className: "achat" }, el("div", {}, el("p", { className: "prix" }, euros(total(v))), +f.hotel.value ? el("p", { className: "note" }, `vol ${euros(v.prix)} + hôtel estimé ${euros(v.nuits * f.hotel.value)}`) : null, promo(v)),
+      el("div", { className: "achat" }, el("div", {}, el("p", { className: "prix" }, euros(total(v))), el("p", { className: "note" }, n > 1 ? `par personne, vol à ${euros(v.prix * n)} pour ${n}` : "par personne"), +f.hotel.value ? el("p", { className: "note" }, `vol ${euros(v.prix)} + hôtel estimé ${euros(v.nuits * f.hotel.value)}`) : null, promo(v)),
         lien("Google Flights", "https://www.google.com/travel/flights", { tfs: tfs(v, n), curr: "EUR", hl: "fr" }, "principal"),
         lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${v.aeroDe.toLowerCase()}/${v.aeroVers.toLowerCase()}/${court(v.aller)}/${court(v.retour)}/`, { adultsv2: n }),
         lien("Hôtels", "https://www.booking.com/searchresults.fr.html", { ss: `${villes[v.vers][0]}, ${nomPays(villes[v.vers][1])}`, checkin: v.arrivee, checkout: v.retour.slice(0, 10), group_adults: n, no_rooms: 1, order: "price", ...(nflt && { nflt }) })));
