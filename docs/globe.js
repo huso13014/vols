@@ -17,7 +17,9 @@
   const cityName = code => state.data?.villes[code]?.[0] || code;
   const countryName = code => state.data?.villes[code] ? nomPays(state.data.villes[code][1]) : code;
   const make = (tag, props = {}, ...children) => {
-    const node = Object.assign(document.createElement(tag), props);
+    const { dataset, ...attributes } = props;
+    const node = Object.assign(document.createElement(tag), attributes);
+    if (dataset) Object.assign(node.dataset, dataset);
     node.append(...children.filter(child => child != null));
     return node;
   };
