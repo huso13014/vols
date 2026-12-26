@@ -15,6 +15,7 @@ jobs:
         with:
           ref: ${{ github.ref_name }} # dernière version, même si ce lancement a attendu son tour
       - run: python3 -m unittest
+      - run: node test_voyage.js
       - run: python3 vols.py ${{ github.event.schedule == '3-59/10 * * * *' && 'commandes' || '' }}
         env:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}

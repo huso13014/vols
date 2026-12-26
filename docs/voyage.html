@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Créer mon voyage</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..800&display=swap">
+<link rel="stylesheet" href="commun.css">
+<style>
+.recherche fieldset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; } .recherche legend { font-size: .92rem; color: var(--doux); margin-bottom: 4px; }
+.puce { position: relative; display: inline-flex; } .puce input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.puce span { min-height: 44px; padding: 0 16px; display: grid; place-items: center; border: 1px solid var(--bord); border-radius: 10px; font-weight: 600; }
+.puce input:checked + span { background: var(--action); border-color: var(--action); color: #fff; } .puce input:focus-visible + span { outline: 3px solid var(--mer); outline-offset: 2px; }
+.contenu { padding-block: 32px 64px; } .contenu > h2 { font-size: 1.6rem; line-height: 1.15; } .contenu > .note { margin: 4px 0 18px; max-width: 46rem; }
+.voyages { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 370px), 1fr)); align-items: start; margin-bottom: 40px; }
+.voyage { grid-template-columns: minmax(0, 1fr); padding: 20px; background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; display: grid; gap: 14px; }
+.voyage h3 { font-size: 1.5rem; line-height: 1.1; } .haut { display: flex; justify-content: space-between; gap: 12px; } .haut > :nth-child(2) { text-align: right; flex: none; }
+.barres { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: light-dark(#dfe9ea, #26454f); } .barres i { height: 100%; }
+.postes li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--bord); }
+.postes i { width: 12px; height: 12px; border-radius: 3px; } .postes b { white-space: nowrap; } .postes small { display: block; font-size: .88rem; color: var(--doux); }
+.postes input { width: 92px; height: 44px; padding: 0 8px; text-align: right; font: 700 1rem Gabarito, system-ui, sans-serif; color: var(--encre); background: var(--fond); border: 1px solid var(--bord); border-radius: 8px; }
+.lieux li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; } .lieux b { flex: none; font-weight: 600; } .lieux .non { color: var(--doux); } .voyage h4 { margin: 0; font-size: 1.05rem; }
+.reste { font-weight: 700; } .trop { color: light-dark(#b3261e, #ff9d94); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; } .actions > * { flex: 1 1 auto; } .actions a { display: grid; place-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--bord); border-radius: 10px; font-weight: 700; color: var(--mer); text-decoration: none; }
+.actions .garder { background: var(--action); color: #fff; border: 0; padding: 0 16px; }
+</style></head><body>
+<header class="bande">
+  <svg viewBox="0 0 1200 340" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="ciel" x2="0" y2="1"><stop stop-color="#ffc58a"/><stop offset="1" stop-color="#f98b67"/></linearGradient>
+    <linearGradient id="eau" x2="0" y2="1"><stop stop-color="#1b9aa3"/><stop offset="1" stop-color="#00616f"/></linearGradient></defs>
+    <path fill="url(#ciel)" d="M0 0h1200v340H0z"/><circle cx="830" cy="190" r="62" fill="#fff0c2"/>
+    <path fill="#e9795f" d="M420 215c60-30 90-28 140-52 40-18 66 6 110 10 60 6 90-34 150-30 70 4 100 40 170 34 80-6 130-60 210-52v110H420z"/>
+    <path fill="url(#eau)" d="M0 214h1200v126H0z"/><path fill="#fff0c2" opacity=".6" d="M785 222h92v4h-92zm14 13h66v4h-66zm10 13h42v4h-42z"/>
+    <path fill="#f6e3cf" d="M1200 70c-44 4-60 34-96 40-30 6-34 36-62 46-30 10-26 38-58 50-22 10-30 20-34 34h250z"/>
+    <path fill="#d9a98c" d="M1200 118c-30 10-34 40-70 52-30 12-30 40-74 70h144z"/>
+    <path fill="#2f6b57" d="M1108 112c6-16 26-16 30-4 12-10 28 0 24 10-16 6-40 4-54-6zm-70 46c4-12 20-12 24-2 10-6 20 2 16 8-14 4-30 2-40-6z"/>
+    <path fill="#0c4a57" d="M700 262h54l-10 14h-36zm24-44 22 40h-22zm-4 6v34h-16z"/>
+    <g transform="translate(-40 62)"><path fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round" d="M560 150C660 70 800 40 930 62"/>
+    <path fill="#fff" d="M984 71l-58-3-19 24-9-2 8-23-20-3-9 9-7-1 7-20 7-1 8 11 21 1-3-26 9 0 15 26 50 4c8 1 9 4 0 4z"/></g>
+  </svg>
+  <div><h1>Créer mon voyage</h1><p>Donne ton budget : je te propose des voyages complets, avec le prix de chaque poste.</p>
+  <nav><a href="./">Chercher un vol</a><a href="voyage.html" aria-current="page">Créer mon voyage</a></nav></div>
+</header>
+<div class="bande">
+<form id="f" class="recherche">
+  <label class="champ">Budget, €<input name="budget" type="number" min="50" step="10" value="300" required></label>
+  <label class="champ">Ce budget est<select name="mode"><option value="personne">par personne<option value="total">pour tout le groupe</select></label>
+  <label class="champ">Voyageurs<input name="n" type="number" min="1" max="9" value="2" required></label>
+  <label class="champ">Durée<select name="duree"><option value="weekend">Week-end (2 ou 3 nuits)<option value="4-6">4 à 6 nuits<option value="7-10">1 semaine (7 à 10)</select></label>
+  <label class="champ">Quand<select name="mois"><option value="">N'importe quand</select></label>
+  <label class="champ">Confort<select name="confort"><option value="0">Économique<option value="1">Confort</select></label>
+  <label class="champ">Sur place<select name="local"><option value="transport">Transports en commun<option value="voiture">Voiture de location</select></label>
+  <label class="champ">Départ<select name="depart"><option value="tous">Marseille ou moins cher à côté<option value="un">Marseille seulement</select></label>
+  <fieldset id="envies"><legend>Envie de</legend></fieldset>
+</form>
+<div class="contenu">
+  <section id="mes" hidden><h2>Mes voyages</h2><p class="note">Remplace les estimations par les vrais prix quand tu réserves. C'est enregistré seulement dans ce navigateur.</p><ul id="gardes" class="voyages"></ul></section>
+  <h2 id="titre" aria-live="polite">Chargement…</h2>
+  <p class="note" id="bilan"></p>
+  <ul id="propositions" class="voyages"></ul>
+  <p class="note">Le prix du vol a été relevé dans les dernières 48 h. L'hôtel, les repas, les transports et les visites sont des <b>estimations</b> à vérifier avant de réserver. Bagages non compris. Météo : moyennes 2023 à 2025, <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
+</div></div>
+<script src="commun.js"></script><script src="voyage.js"></script>
+</body></html>

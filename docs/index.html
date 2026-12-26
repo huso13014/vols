@@ -4,86 +4,7 @@
 <meta name="robots" content="noindex"><title>Nos vols pas chers</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..800&display=swap">
-<style>
-:root { color-scheme: light dark;
-  --fond: light-dark(#fff, #0b1e26); --carte: light-dark(#fff, #12303b); --encre: light-dark(#0c2b36, #eaf4f5);
-  --doux: light-dark(#4b6670, #a5bec5); --bord: light-dark(#c7d8db, #2b4d59); --mer: light-dark(#00707f, #5fd0d8);
-  --action: #00707f; --promo: #ffd23f; }
-* { box-sizing: border-box; min-width: 0; }
-body { margin: 0; background: var(--fond); color: var(--encre); font: 16px/1.45 Gabarito, system-ui, sans-serif; overflow-x: clip; }
-h1, h2, h3, p, ul, fieldset { margin: 0; padding: 0; border: 0; list-style: none; }
-.bande { padding-inline: max(5vw, 16px); } .bande > * { max-width: 1240px; margin-inline: auto; }
-
-header { position: relative; background: #f79a6b; color: #0c2b36; padding-block: clamp(24px, 4vw, 48px) 130px; overflow: hidden; }
-header.bande svg { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; }
-header div { position: relative; }
-h1 { font-size: clamp(2.1rem, 5vw, 3.25rem); line-height: 1.05; font-weight: 800; }
-header p { margin-top: 8px; max-width: 34rem; font-size: 1.1rem; }
-
-.recherche { position: relative; margin-top: -96px; padding: 20px; background: var(--carte); border-radius: 16px;
-  box-shadow: 0 8px 28px #0c2b3633; display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.champ { display: block; font-size: .92rem; color: var(--doux); }
-.champ :is(input, select) { display: block; width: 100%; height: 46px; margin-top: 4px; padding: 0 12px; font: 600 1rem Gabarito, system-ui, sans-serif;
-  color: var(--encre); background: var(--fond); border: 1px solid var(--bord); border-radius: 10px; }
-.dates { grid-column: span 2; }
-#dates { display: block; width: 100%; height: 46px; margin-top: 4px; padding: 0 12px; text-align: left; font-weight: 600; color: var(--encre); background: var(--fond); border: 1px solid var(--bord); }
-#agenda { grid-column: 1 / -1; border-top: 1px solid var(--bord); padding-top: 14px; }
-.barre { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .barre p { flex: 1 1 260px; }
-.mois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; margin-top: 14px; }
-.mois h3 { display: flex; justify-content: space-between; align-items: center; font-size: 1.15rem; }
-.annee { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
-.annee button { min-height: 52px; padding: 4px 2px; line-height: 1.2; color: var(--encre); background: none; border: 1px solid var(--bord); font-weight: 600; } .annee small { display: block; font-size: .85rem; font-weight: 400; }
-.annee .bas { background: var(--promo); color: #0c2b36; } .annee [aria-current=true] { outline: 2px solid var(--mer); }
-.jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; margin-top: 6px; }
-.jours button { padding: 4px 0; min-height: 50px; line-height: 1.2; color: var(--encre); background: none; border: 1px solid transparent; font-weight: 600; }
-.jours button small { display: block; font-size: .82rem; font-weight: 400; color: var(--doux); min-height: 1.2em; }
-.jours button:hover:enabled { border-color: var(--mer); } .jours button:disabled { opacity: .35; cursor: default; }
-.jours .bas { background: var(--promo); color: #0c2b36; } .jours .bas small { color: #0c2b36; font-weight: 700; }
-.jours button.pris, .jours button.pris small { background: var(--action); color: #fff; }
-.jours .entre { background: light-dark(#dff1f2, #1d4653); }
-.vide { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; align-items: center; }
-.vide a { display: inline-grid; place-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--bord); color: var(--mer); font-weight: 700; text-decoration: none; }
-.champ input::placeholder { color: var(--doux); font-weight: 400; opacity: 1; }
-:focus-visible { outline: 3px solid var(--mer); outline-offset: 2px; }
-
-main { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 36px; padding-block: 32px 64px; align-items: start; }
-.filtres summary { font-size: 1.25rem; font-weight: 700; padding: 8px 0; cursor: pointer; }
-.filtres fieldset { padding: 16px 0; border-top: 1px solid var(--bord); display: grid; gap: 4px; }
-.filtres legend { float: left; font-weight: 700; margin-bottom: 4px; } .filtres legend + * { clear: both; }
-.choix { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
-.choix input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--action); } .choix small { margin-left: auto; color: var(--doux); font-size: .88rem; }
-#compagnies { max-height: 260px; overflow-y: auto; padding-right: 8px; }
-.note { font-size: .92rem; color: var(--doux); }
-button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; cursor: pointer; border-radius: 10px; }
-.discret { background: none; border: 1px solid var(--bord); color: var(--encre); padding: 0 16px; }
-
-.tete { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; justify-content: space-between; margin-bottom: 18px; }
-.tete h2 { font-size: 1.6rem; line-height: 1.15; } .tete .champ { width: 210px; }
-.villes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
-.ville { width: 100%; height: 100%; text-align: left; padding: 16px; color: var(--encre); background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; font-weight: 400;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-.ville:hover { border-color: var(--mer); } .ville h3 { font-size: 1.25rem; line-height: 1.15; }
-.prix { font-size: 1.75rem; font-weight: 800; line-height: 1.15; } .ville .prix { margin-top: auto; padding-top: 10px; }
-.promo { display: inline-block; background: var(--promo); color: #0c2b36; font-weight: 700; font-size: .92rem; padding: 2px 9px; border-radius: 6px; }
-
-.vol { display: grid; grid-template-columns: minmax(0, 1fr) 190px; margin-bottom: 14px; background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; }
-.trajets { padding: 16px 20px; display: grid; gap: 12px; } .trajets h3 { font-size: 1.15rem; }
-.trajet { display: grid; grid-template-columns: 74px minmax(80px, 1fr) 74px; gap: 14px; align-items: center; }
-.trajet b { display: block; font-size: 1.15rem; } .trajet > :last-child { text-align: right; }
-.ligne { text-align: center; font-size: .92rem; color: var(--doux); }
-.ligne i { display: flex; justify-content: space-evenly; align-items: center; height: 10px; margin: 2px 0; background: linear-gradient(var(--mer), var(--mer)) center / 100% 2px no-repeat; }
-.ligne i s { width: 10px; height: 10px; border-radius: 50%; background: var(--carte); border: 2px solid var(--mer); }
-.achat { padding: 16px; border-left: 2px dashed var(--bord); display: flex; flex-direction: column; gap: 6px; justify-content: center; }
-.achat a { display: grid; place-items: center; min-height: 44px; border-radius: 10px; font-weight: 700; text-decoration: none; color: var(--mer); border: 1px solid var(--bord); }
-.vide a.principal, .achat a.principal { background: var(--action); color: #fff; border-color: transparent; }
-#retour { margin-bottom: 14px; } #plus { display: block; margin: 20px auto 0; }
-[hidden] { display: none !important; }
-
-@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); gap: 16px; } .recherche { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .annee { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mois { grid-template-columns: minmax(0, 1fr); } .mois > :nth-child(2) { display: none; } }
-@media (max-width: 560px) { .recherche { padding: 16px; gap: 12px 10px; } .large { grid-column: 1 / -1; }
-  .vol { grid-template-columns: minmax(0, 1fr); } .achat { border-left: 0; border-top: 2px dashed var(--bord); } .trajets { padding: 16px; } .tete .champ { width: 100%; } }
-</style></head><body>
+<link rel="stylesheet" href="commun.css"></head><body>
 <header class="bande">
   <svg viewBox="0 0 1200 340" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <defs><linearGradient id="ciel" x2="0" y2="1"><stop stop-color="#ffc58a"/><stop offset="1" stop-color="#f98b67"/></linearGradient>
@@ -98,7 +19,7 @@ button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; curso
     <g transform="translate(-40 62)"><path fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round" d="M560 150C660 70 800 40 930 62"/>
     <path fill="#fff" d="M984 71l-58-3-19 24-9-2 8-23-20-3-9 9-7-1 7-20 7-1 8 11 21 1-3-26 9 0 15 26 50 4c8 1 9 4 0 4z"/></g>
   </svg>
-  <div><h1>Nos vols pas chers</h1><p id="maj">Chargement des prix…</p></div>
+  <div><h1>Nos vols pas chers</h1><p id="maj">Chargement des prix…</p><nav><a href="./" aria-current="page">Chercher un vol</a><a href="voyage.html">Créer mon voyage</a></nav></div>
 </header>
 <div class="bande">
 <form id="f" class="recherche">
@@ -137,26 +58,11 @@ button { font: 700 1rem Gabarito, system-ui, sans-serif; min-height: 44px; curso
     <div id="aide" class="vide"></div><ul id="liste"></ul><button id="plus" class="discret" hidden>Afficher plus</button>
   </section>
 </main></div>
+<script src="commun.js"></script>
 <script>{
-const $ = id => document.getElementById(id), f = $("f").elements;
-const simple = s => s.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
-const euros = n => Math.round(n).toLocaleString("fr-FR") + " €";
-const jour = iso => new Date(iso.slice(0, 10) + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-const temps = m => m ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : "durée inconnue";
-const pluriel = (n, mot) => `${n.toLocaleString("fr-FR")} ${mot}${n > 1 ? "s" : ""}`;
-const texteEscales = n => n ? pluriel(n, "escale") : "Direct";
-const nomPays = (d => c => { try { return d.of(c); } catch { return c; } })(new Intl.DisplayNames("fr", { type: "region" }));
+const f = $("f").elements;
 const PAGE = 60, ALIAS = { DPS: ["bali"], PMI: ["majorque"], MAH: ["minorque"], TCI: ["tenerife"], HER: ["crete"], HNL: ["hawai"] };
 
-function el(tag, props, ...enfants) { const e = Object.assign(document.createElement(tag), props); e.append(...enfants.filter(x => x != null)); return e; }
-function distance(a, b) {
-  const r = Math.PI / 180;
-  return 12742 * Math.asin(Math.sqrt(Math.sin((b[2] - a[2]) * r / 2) ** 2
-    + Math.cos(a[2] * r) * Math.cos(b[2] * r) * Math.sin((b[3] - a[3]) * r / 2) ** 2));
-}
-function lien(texte, base, params, className = "") {
-  return el("a", { href: base + "?" + new URLSearchParams(params), target: "_blank", rel: "noopener", className }, texte);
-}
 const choix = (type, name, value, texte, nombre, checked = false) => {
   const i = el("input", { type, name, value }); i.setAttribute("form", "f"); i.defaultChecked = checked;
   return el("label", { className: "choix" }, i, texte, nombre != null ? el("small", {}, nombre.toLocaleString("fr-FR")) : null);
@@ -168,9 +74,9 @@ $("escales").append(...[["9", "Peu importe"], ["0", "Direct seulement"], ["1", "
 for (const n of ["heureAller", "heureRetour"]) $(n).append(...["Nuit, 0 h à 6 h", "Matin, 6 h à 12 h", "Après-midi, 12 h à 18 h", "Soir, 18 h à 24 h"].map((t, i) => choix("checkbox", n, i, t)));
 if (matchMedia("(max-width: 900px)").matches) document.querySelector(".filtres").open = false;
 
-fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.status; return r.json(); }).then(d => {
+charger("donnees.json").then(d => {
   const { villes, compagnies } = d;
-  const vols = d.vols.map(l => { const v = Object.fromEntries(d.champs.map((c, i) => [c, l[i]])); v.escales = Math.max(v.escalesAller, v.escalesRetour); return v; });
+  const vols = lireVols(d);
   const nom = c => `${villes[c][0]} (${c})`, nomCie = c => compagnies[c] || c;
 
   const nbVols = {}; for (const v of vols) for (const k of [v.vers, "pays " + villes[v.vers][1]]) nbVols[k] = (nbVols[k] || 0) + 1;
@@ -263,7 +169,7 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
     const courant = (c, k, a) => { const n = {}; for (const v of vols) if (v[k] === c) n[v[a]] = (n[v[a]] || 0) + 1; return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || c; };
     const de = courant(f.de.value, "de", "aeroDe"), vers = courant(ville, "vers", "aeroVers"), court = iso => iso.slice(2).replaceAll("-", "");
     const aller = dates.aller || (dates.mois ? [dates.mois + "-10", ajd].sort()[1] : ajouter(ajd, 30)), retour = dates.retour || ajouter(aller, +f.duree.value.split("-")[0] > 1 ? +f.duree.value.split("-")[0] : 7);
-    return [lien("Google Flights", "https://www.google.com/travel/flights", { tfs: tfs({ aller, retour, aeroDe: de, aeroVers: vers }, voyageurs()), curr: "EUR", hl: "fr" }, enAvant ? "principal" : ""),
+    return [lienGoogle({ aller, retour, aeroDe: de, aeroVers: vers }, voyageurs(), enAvant ? "principal" : ""),
       lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${de.toLowerCase()}/${vers.toLowerCase()}/${court(aller)}/${court(retour)}/`, { adultsv2: voyageurs() })];
   }
   const voyageurs = () => Math.min(9, Math.max(1, Math.trunc(f.voyageurs.value) || 1));
@@ -290,11 +196,6 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
     return el("div", { className: "trajet" }, el("div", {}, el("b", {}, date.slice(11)), de),
       el("div", { className: "ligne" }, jour(date), el("i", {}, ...Array.from({ length: escales }, () => el("s"))), `${texteEscales(escales)}, ${temps(minutes)}`), el("div", {}, el("b", {}, vers)));
   }
-  function tfs(v, n) { // recherche Google Flights encodée en protobuf, comme lien_google dans vols.py
-    const etape = (j, de, vers) => `\x1a\x1a\x12\x0a${j.slice(0, 10)}\x6a\x05\x12\x03${de}\x72\x05\x12\x03${vers}`;
-    return btoa(etape(v.aller, v.aeroDe, v.aeroVers) + etape(v.retour, v.aeroVers, v.aeroDe) + "\x42" + String.fromCharCode(n) + "\x01".repeat(n) + "\x48\x01\x98\x01\x01")
-      .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-  }
   function carteVol(v) {
     const n = voyageurs(), court = iso => iso.slice(2, 10).replaceAll("-", "");
     const nflt = [f.etoiles.value && [1, 2, 3, 4, 5].filter(e => e >= f.etoiles.value).map(e => "class=" + e).join(";"), f.note.value && "review_score=" + f.note.value,
@@ -304,9 +205,9 @@ fetch("donnees.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw r.stat
         trajet(v.aller, v.aeroDe, v.aeroVers, v.minutesAller, v.escalesAller), trajet(v.retour, v.aeroVers, v.aeroDe, v.minutesRetour, v.escalesRetour),
         el("p", { className: "note" }, `${nomCie(v.compagnie)}, ${pluriel(v.nuits, "nuit")} sur place`)),
       el("div", { className: "achat" }, el("div", {}, el("p", { className: "prix" }, euros(total(v))), el("p", { className: "note" }, n > 1 ? `par personne, vol à ${euros(v.prix * n)} pour ${n}` : "par personne"), +f.hotel.value ? el("p", { className: "note" }, `vol ${euros(v.prix)} + hôtel estimé ${euros(v.nuits * f.hotel.value)}`) : null, promo(v)),
-        lien("Google Flights", "https://www.google.com/travel/flights", { tfs: tfs(v, n), curr: "EUR", hl: "fr" }, "principal"),
+        lienGoogle(v, n, "principal"),
         lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${v.aeroDe.toLowerCase()}/${v.aeroVers.toLowerCase()}/${court(v.aller)}/${court(v.retour)}/`, { adultsv2: n }),
-        lien("Hôtels", "https://www.booking.com/searchresults.fr.html", { ss: `${villes[v.vers][0]}, ${nomPays(villes[v.vers][1])}`, checkin: v.arrivee, checkout: v.retour.slice(0, 10), group_adults: n, no_rooms: 1, order: "price", ...(nflt && { nflt }) })));
+        lienHotels(villes[v.vers], v.arrivee, v.retour, n, 1, nflt)));
   }
   function afficher() {
     const saisie = simple(f.vers.value), choixLieux = saisie ? chercherLieu(saisie) : [], lieu = choixLieux.length === 1 ? choixLieux[0] : null, partout = !lieu || lieu.pays;
