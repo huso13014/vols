@@ -7,8 +7,9 @@ import csv
 import io
 import json
 from datetime import date
-from pathlib import Path
 from urllib.request import urlopen
+
+from storage import write_json_atomic
 
 MATRICE = "https://raw.githubusercontent.com/xpressmike/visa-matrix/HEAD/data/visa-matrix.json"
 WIKIPEDIA = "https://riedel-david.github.io/Visa-requirements/passport-index-matrix-iso2.csv"
@@ -75,7 +76,7 @@ def main():
     # une source cassée ne doit pas remplacer un bon fichier
     assert len(resultat["passeports"]) > 190 and all(set(r) <= set(RANG + RANG.lower() + "?") for r, _ in resultat["passeports"].values())
     assert sum(r.count("?") for r, _ in resultat["passeports"].values()) < 0.3 * sum(len(r) for r, _ in resultat["passeports"].values())
-    Path("docs/visas.json").write_text(json.dumps(resultat, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    write_json_atomic("docs/visas.json", resultat, separators=(",", ":"))
     print(len(resultat["passeports"]), "passeports")
 
 

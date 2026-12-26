@@ -6,10 +6,11 @@ Les prix sont des ordres de grandeur en euros, écrits à la main fin 2026 : à 
 import json
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from statistics import mean
 from urllib.parse import urlencode
 from urllib.request import urlopen
+
+from storage import write_json_atomic
 
 ANNEES = (2023, 2025)
 # code: (hôtel double/nuit éco, confort, repas/jour éco, confort, transports/jour, aéroport A/R, voiture/jour,
@@ -89,7 +90,7 @@ def main():
         guide = dict(pool.map(ville, VILLES))
     for code, g in guide.items():  # une plage sans température de mer ne pourrait jamais être proposée
         assert ("plage" in g["envies"]) <= bool(g["climat"].get("mer")), code
-    Path("docs/guide.json").write_text(json.dumps(guide, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    write_json_atomic("docs/guide.json", guide, separators=(",", ":"))
     print(len(guide), "villes")
 
 

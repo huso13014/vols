@@ -10,8 +10,9 @@ concurrency: vols
 jobs:
   chercher:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.ref_name }} # dernière version, même si ce lancement a attendu son tour
       - run: python3 -m unittest
@@ -21,11 +22,21 @@ jobs:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_ADMIN_IDS: ${{ secrets.TELEGRAM_ADMIN_IDS }}
       - run: python3 visas.py
         if: github.event.schedule != '3-59/10 * * * *'
         continue-on-error: true # une source en panne garde les règles précédentes
+      - name: Valider les fichiers JSON
+        id: json
+        if: always()
+        run: |
+          python3 -m json.tool reglages.json >/dev/null
+          python3 -m json.tool docs/donnees.json >/dev/null
+          python3 -m json.tool docs/visas.json >/dev/null
+          python3 -m json.tool docs/guide.json >/dev/null
+          [ ! -f historique.json ] || python3 -m json.tool historique.json >/dev/null
       - name: Enregistrer l'historique et la page
-        if: always() # garde les relevés même si Telegram a échoué
+        if: always() && steps.json.outcome == 'success' # garde les relevés valides même si Telegram a échoué
         run: |
           git config user.name "vols-bot"
           git config user.email "vols-bot@users.noreply.github.com"

@@ -12,13 +12,43 @@ from pathlib import Path
 from statistics import median
 from time import sleep
 from unicodedata import combining, normalize
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+from storage import write_json_atomic, write_text_atomic
 
 REGLAGES = Path("reglages.json")
 R = json.loads(REGLAGES.read_text("utf-8"))  # modifiable depuis Telegram, voir AIDE
 LIMITES = {"rayon": (0, 600), "mois": (1, 12), "voyageurs": (1, 9), "baisse": (10, 90), "alertes": (0, 10),
            "escales": (0, 3), "prixmax": (20, 5000), "nuitsmin": (1, 35), "nuitsmax": (1, 35)}
+
+
+def validate_reglages(reglages, villes=None):
+    """Vérifie les types, les bornes et la cohérence des réglages avant toute écriture."""
+    if not isinstance(reglages, dict):
+        raise ValueError("Les réglages doivent être un objet JSON")
+    erreurs = []
+    for nom, (mini, maxi) in LIMITES.items():
+        valeur = reglages.get(nom)
+        if isinstance(valeur, bool) or not isinstance(valeur, int) or not mini <= valeur <= maxi:
+            erreurs.append(f"{nom} doit être un entier entre {mini} et {maxi}")
+    deps = reglages.get("departs")
+    deps_valides = isinstance(deps, list) and all(isinstance(c, str) and c for c in deps)
+    if not deps_valides or not 1 <= len(deps) <= 5 or len(set(deps)) != len(deps):
+        erreurs.append("departs doit contenir de 1 à 5 codes distincts")
+    elif villes is not None:
+        inconnus = [c for c in deps if c not in villes]
+        if inconnus:
+            erreurs.append("codes de départ inconnus : " + ", ".join(inconnus))
+    if all(isinstance(reglages.get(n), int) and not isinstance(reglages.get(n), bool) for n in ("nuitsmin", "nuitsmax")) \
+            and reglages["nuitsmin"] > reglages["nuitsmax"]:
+        erreurs.append("nuitsmin ne peut pas être supérieur à nuitsmax")
+    if erreurs:
+        raise ValueError("Réglages invalides : " + " ; ".join(erreurs))
+    return reglages
+
+
 AIDE = """Recherche :
 /departs Marseille, Paris : villes de départ (5 max)
 /rayon 400 : km autour des villes de départ
@@ -43,9 +73,22 @@ HISTORIQUE = Path("historique.json")
 DONNEES = Path("docs/donnees.json")
 
 
-def get_json(url, headers={}):
-    with urlopen(Request(url, headers=headers), timeout=60) as r:
-        return json.load(r)
+def get_json(url, headers=None, data=None, attempts=4, label=None):
+    """Appelle une API JSON avec retries limités aux erreurs transitoires."""
+    if attempts < 1:
+        raise ValueError("attempts doit être supérieur ou égal à 1")
+    label = label or url
+    for tentative in range(attempts):
+        try:
+            with urlopen(Request(url, data=data, headers=headers or {}), timeout=60) as reponse:
+                return json.load(reponse)
+        except HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or tentative == attempts - 1:
+                raise RuntimeError(f"Erreur HTTP {e.code} : {label}") from e
+        except (URLError, TimeoutError, json.JSONDecodeError) as e:
+            if tentative == attempts - 1:
+                raise RuntimeError(f"Service indisponible : {label}") from e
+        sleep(min(2 ** tentative, 10))
 
 
 def charger_villes():
@@ -77,7 +120,7 @@ def chercher_page(depart, mois, unique, token):
     params = {"origin": depart, "departure_at": mois[:7], "currency": "eur", "one_way": "false",
               "sorting": "price", "limit": 1000, "unique": unique}
     rep = get_json("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urlencode(params),
-                   {"X-Access-Token": token})
+                   {"X-Access-Token": token}, label=f"Travelpayouts — {depart}, {mois}")
     if not rep.get("success"):
         raise RuntimeError(f"Réponse inattendue de l'API pour {depart} : {rep}")
     return rep["data"]
@@ -220,9 +263,11 @@ def message(p, villes, compagnies, pays):
 
 
 def telegram(methode, **params):
-    with urlopen(Request(f'https://api.telegram.org/bot{os.environ["TELEGRAM_TOKEN"]}/{methode}',
-                         json.dumps(params).encode(), {"Content-Type": "application/json"}), timeout=60) as r:
-        return json.load(r)["result"]
+    reponse = get_json(f'https://api.telegram.org/bot{os.environ["TELEGRAM_TOKEN"]}/{methode}',
+                       {"Content-Type": "application/json"}, json.dumps(params).encode(), label="API Telegram")
+    if not reponse.get("ok"):
+        raise RuntimeError(f"Telegram a refusé {methode} : {reponse.get('description', 'réponse inconnue')}")
+    return reponse["result"]
 
 
 def ecrire(texte, **options):
@@ -251,6 +296,7 @@ def appliquer(texte, reglages, villes):
     """Applique une commande à reglages et renvoie la réponse à envoyer."""
     commande, _, valeur = texte.partition(" ")
     nom = commande[1:].split("@")[0].lower()  # en groupe, Telegram peut envoyer /rayon@NomDuBot
+    avant = dict(reglages)
     try:
         if nom == "departs":
             codes = list(dict.fromkeys(trouver_ville(v, villes) for v in valeur.split(",") if v.strip()))
@@ -264,7 +310,10 @@ def appliquer(texte, reglages, villes):
             reglages[nom] = int(valeur)
         elif nom != "reglages":
             return AIDE
+        validate_reglages(reglages, villes)
     except ValueError as e:
+        reglages.clear()
+        reglages.update(avant)
         return str(e)
     departs = ", ".join(villes[c][0] for c in reglages["departs"])
     return (f'Départs : {departs}\nRayon : {reglages["rayon"]} km\nMois surveillés : {reglages["mois"]}\n'
@@ -275,18 +324,21 @@ def appliquer(texte, reglages, villes):
 
 def lire_commandes():
     """Traite les messages du groupe ; renvoie True si un réglage a changé."""
+    validate_reglages(R)
     recus = telegram("getUpdates", allowed_updates=["message"])
     if not recus:
         return False
-    # seul le groupe configuré peut commander le bot
+    # seul le groupe configuré peut commander le bot ; TELEGRAM_ADMIN_IDS restreint encore les auteurs
+    admins = {x.strip() for x in os.environ.get("TELEGRAM_ADMIN_IDS", "").split(",") if x.strip()}
     textes = [m["text"] for u in recus if (m := u.get("message")) and m.get("text", "").startswith("/")
-              and str(m["chat"]["id"]) == os.environ["TELEGRAM_CHAT_ID"]]
+              and str(m["chat"]["id"]) == os.environ["TELEGRAM_CHAT_ID"]
+              and (not admins or str((m.get("from") or {}).get("id")) in admins)]
     avant = json.dumps(R)
     villes = charger_villes() if textes else {}
     reponses = [appliquer(t, R, villes) for t in textes]
     change = json.dumps(R) != avant
     if change:
-        REGLAGES.write_text(json.dumps(R, indent=2) + "\n", "utf-8")
+        write_text_atomic(REGLAGES, json.dumps(R, indent=2) + "\n")
         reponses.append("C'est enregistré. Je relance une recherche, la page sera à jour dans quelques minutes.")
     telegram("getUpdates", offset=recus[-1]["update_id"] + 1, limit=1)  # marque les messages comme lus
     if reponses:
@@ -295,10 +347,12 @@ def lire_commandes():
 
 
 def main():
+    validate_reglages(R)
     jour = date.today()
     etat = (json.loads(HISTORIQUE.read_text("utf-8")) if HISTORIQUE.exists()
             else {"prix": {}, "alertes": {}})
     villes = charger_villes()
+    validate_reglages(R, villes)
     compagnies = {c["code"]: c["name"] or c["name_translations"].get("en") or c["code"]
                   for c in get_json("https://api.travelpayouts.com/data/en/airlines.json")}
     pays = {p["code"]: p["name"] for p in get_json("https://api.travelpayouts.com/data/fr/countries.json")}
@@ -310,12 +364,12 @@ def main():
 
     # shortcut: chaque relevé reste dans l'historique Git, à purger si le dépôt approche 1 Go
     champs = [c for c in vols[0] if c != "cle"] if vols else []
-    DONNEES.write_text(json.dumps({
+    write_json_atomic(DONNEES, {
         "maj": datetime.now().astimezone().isoformat(timespec="minutes"), "voyageurs": R["voyageurs"],
         "rayon": R["rayon"], "depart": R["departs"][0], "departs": departs, "villes": villes,
         "compagnies": {c: compagnies.get(c, c) for c in sorted({v["compagnie"] for v in vols})},
         "champs": champs, "vols": [[v[c] for c in champs] for v in vols]},
-        ensure_ascii=False, separators=(",", ":")), "utf-8")
+        ensure_ascii=False, separators=(",", ":"))
 
     nouveaux = a_envoyer(plans, etat["alertes"], jour, villes)
     try:
@@ -323,7 +377,7 @@ def main():
             ecrire(message(p, villes, compagnies, pays), parse_mode="HTML")
             etat["alertes"][p["vers"]] = {"jour": jour.isoformat(), "prix": p["prix"]}
     finally:  # l'historique est gardé même si Telegram échoue ; l'alerte sera retentée
-        HISTORIQUE.write_text(json.dumps(etat, indent=0), "utf-8")
+        write_json_atomic(HISTORIQUE, etat, indent=0)
     print(f"{len(nouveaux)} alertes envoyées")
 
 

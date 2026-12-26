@@ -10,7 +10,7 @@ Trois fois par jour, relève les aller-retours les moins chers, envoie les gross
 4. **Clé des vols** : crée un compte sur travelpayouts.com, donne l'adresse de ta page web quand il demande ton site, rejoins le programme Aviasales, puis copie le jeton dans Profile → API token.
 5. **Bot Telegram** : écris à `@BotFather`, envoie `/newbot` et copie le jeton reçu.
 6. **Groupe Telegram** : crée un groupe avec tes amis, ajoute le bot et envoie `/start` dans le groupe. Ouvre ensuite `https://api.telegram.org/bot<TON_JETON>/getUpdates` dans ton navigateur et copie le nombre après `"chat":{"id":` (avec le signe moins).
-7. **Clés secrètes** : dans Settings → Secrets and variables → Actions, ajoute `TRAVELPAYOUTS_TOKEN`, `TELEGRAM_TOKEN` et `TELEGRAM_CHAT_ID`. Ne les écris jamais dans un fichier.
+7. **Clés secrètes** : dans Settings → Secrets and variables → Actions, ajoute `TRAVELPAYOUTS_TOKEN`, `TELEGRAM_TOKEN` et `TELEGRAM_CHAT_ID`. Ne les écris jamais dans un fichier. Pour limiter les commandes aux administrateurs, ajoute aussi `TELEGRAM_ADMIN_IDS` avec leurs IDs Telegram séparés par des virgules ; sans cette variable, le bot conserve le comportement « groupe uniquement ».
 8. **Premier lancement** : onglet Actions → Vols pas chers → Run workflow.
 
 La page et les alertes marchent dès le premier lancement. Un prix est comparé à la médiane des prix vers la même destination, puis au prix habituel du trajet après 7 jours de relevés. Pour un aéroport éloigné, l'alerte ajoute le trajet estimé (`COUT_KM` dans `vols.py`).
