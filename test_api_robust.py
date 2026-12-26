@@ -59,6 +59,19 @@ class TestAPIRobust(unittest.TestCase):
             vols.chercher_page("PAR", "2027-03-01", "false", "jeton")
         self.assertIn("sorting=price", urls[0])
 
+    def test_pagination_quand_page_pleine(self):
+        urls = []
+        reponses = [{"success": True, "data": [{}] * 1000}, {"success": True, "data": [{}]}]
+        def faux_get_json(url, headers=None, **kwargs):
+            urls.append(url)
+            return reponses[len(urls) - 1]
+        with patch("vols.get_json", side_effect=faux_get_json), patch("vols.LIMITATEUR.attendre"):
+            resultat = vols.chercher_page("PAR", "2027-03-01", "true", "jeton")
+        self.assertEqual(len(resultat), 1001)
+        self.assertEqual(len(urls), 2)
+        self.assertIn("page=1", urls[0])
+        self.assertIn("page=2", urls[1])
+
     def test_villes_invalides_ignorées(self):
         donnees = [{"code": "PAR", "name": "Paris", "country_code": "FR", "has_flightable_airport": True,
                     "coordinates": {"lat": 48.86, "lon": 2.35}},

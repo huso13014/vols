@@ -151,17 +151,25 @@ def premiers_du_mois(jour):
 
 
 def chercher_page(depart, mois, unique, token, aller_simple=False):
-    LIMITATEUR.attendre()  # limite globale des départs de requêtes entre les threads
-    # sans show_to_affiliates=false, l'API ne renvoie que les prix avec marqueur affiliate par défaut
-    # avec origin seul, sorting=route + unique=true couvre mieux les destinations que le tri par prix
-    params = {"origin": depart, "departure_at": mois[:7], "currency": "eur", "market": MARCHE,
-              "one_way": "true" if aller_simple else "false", "show_to_affiliates": "false",
-              "sorting": "route" if str(unique).lower() == "true" else "price", "limit": 1000, "unique": unique}
-    rep = get_json("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urlencode(params),
-                   {"X-Access-Token": token}, label=f"Travelpayouts — {depart}, {mois}")
-    if not isinstance(rep, dict) or not rep.get("success") or not isinstance(rep.get("data"), list):
-        raise RuntimeError(f"Réponse inattendue de l'API pour {depart} ({mois})")
-    return rep["data"]
+    """Lit les pages nécessaires : une page pleine de 1000 résultats peut en cacher d'autres."""
+    resultats = []
+    for page in range(1, 6):  # cinq pages maximum pour éviter une boucle infinie
+        LIMITATEUR.attendre()  # limite globale des départs de requêtes entre les threads
+        # sans show_to_affiliates=false, l'API ne renvoie que les prix avec marqueur affiliate par défaut
+        # avec origin seul, sorting=route + unique=true couvre mieux les destinations que le tri par prix
+        params = {"origin": depart, "departure_at": mois[:7], "currency": "eur", "market": MARCHE,
+                  "one_way": "true" if aller_simple else "false", "show_to_affiliates": "false",
+                  "sorting": "route" if str(unique).lower() == "true" else "price", "limit": 1000,
+                  "unique": unique, "page": page}
+        rep = get_json("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urlencode(params),
+                       {"X-Access-Token": token}, label=f"Travelpayouts — {depart}, {mois}, page {page}")
+        if not isinstance(rep, dict) or not rep.get("success") or not isinstance(rep.get("data"), list):
+            raise RuntimeError(f"Réponse inattendue de l'API pour {depart} ({mois}, page {page})")
+        lot = rep["data"]
+        resultats.extend(lot)
+        if len(lot) < 1000:
+            break
+    return resultats
 
 
 def chercher_vols(departs, mois, token, aller_simple=False):
