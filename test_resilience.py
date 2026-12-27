@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
@@ -73,6 +74,14 @@ class TestResilience(unittest.TestCase):
                 patch("vols.telegram", side_effect=faux_telegram):
             self.assertTrue(vols.lire_commandes())
             self.assertEqual(vols.R["rayon"], 200)
+
+    def test_releve_en_retard(self):
+        maj = datetime.fromisoformat("2026-12-27T06:17+00:00")
+        with tempfile.TemporaryDirectory() as dossier, patch("vols.DONNEES", Path(dossier) / "donnees.json"):
+            self.assertTrue(vols.releve_en_retard(maj))
+            vols.DONNEES.write_text(json.dumps({"maj": maj.isoformat()}), "utf-8")
+            self.assertFalse(vols.releve_en_retard(maj + timedelta(hours=5)))
+            self.assertTrue(vols.releve_en_retard(maj + timedelta(hours=9)))
 
 
 if __name__ == "__main__":

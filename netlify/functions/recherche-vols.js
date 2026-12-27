@@ -1,8 +1,11 @@
 const LIMITE_VOLS = 30;
+const SITE = "https://huso13014.github.io"; // seul site autorisé à appeler cette fonction depuis un navigateur
 
 const reponse = (statusCode, corps) => ({
   statusCode,
-  headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  // Une même recherche est gardée 6 h par Netlify : le plan gratuit de SerpApi est limité à 250 recherches par mois
+  headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": SITE, "Cache-Control": "no-store",
+    ...(statusCode === 200 && { "Netlify-CDN-Cache-Control": "public, max-age=21600", "Netlify-Vary": "query" }) },
   body: JSON.stringify(corps),
 });
 

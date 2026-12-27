@@ -507,6 +507,15 @@ def main():
     print(f"{len(nouveaux)} alertes envoyées")
 
 
+def releve_en_retard(maintenant):
+    """GitHub saute parfois les lancements prévus : le passage des commandes rattrape alors le relevé."""
+    try:
+        maj = datetime.fromisoformat(json.loads(DONNEES.read_text("utf-8"))["maj"])
+    except (OSError, ValueError, KeyError):
+        return True
+    return maintenant - maj > timedelta(hours=8)
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] != ["commandes"] or lire_commandes():
+    if sys.argv[1:] != ["commandes"] or lire_commandes() or releve_en_retard(datetime.now().astimezone()):
         main()

@@ -1,6 +1,15 @@
 [build]
   publish = "docs"
   functions = "netlify/functions"
+  # Le robot publie 3 relevés par jour : sans ceci, le quota gratuit de mises en ligne serait vidé en une semaine
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- netlify netlify.toml"
 
 [build.environment]
   NODE_VERSION = "20"
+
+# Netlify ne sert que la fonction : le site reste sur GitHub Pages
+[[redirects]]
+  from = "/*"
+  to = "https://huso13014.github.io/vols/:splat"
+  status = 302
+  force = true

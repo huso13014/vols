@@ -51,13 +51,11 @@ Tous les membres du groupe peuvent changer les réglages. Les messages venant d'
 
 ## Recherche en direct avec SerpApi et Netlify
 
-La page `recherche.html` contient aussi un panneau **Vols en direct** qui appelle Google Flights via SerpApi. Le jeton reste uniquement côté serveur dans la fonction Netlify `netlify/functions/recherche-vols.js` ; il n'est jamais écrit dans le JavaScript public.
+Travelpayouts ne connaît que les prix cherchés récemment par d'autres personnes : certains trajets, comme Marseille → Gaziantep, n'y sont pas. La recherche en direct comble ce manque. Le site reste sur GitHub Pages ; Netlify héberge seulement la fonction `netlify/functions/recherche-vols.js`, qui garde la clé secrète.
 
-1. Crée un compte SerpApi et récupère une clé API. Vérifie son quota et son tarif avant la mise en production.
-2. Crée un site Netlify à partir de ce dépôt GitHub. Le fichier `netlify.toml` publie `docs/` et les fonctions de `netlify/functions/`.
-3. Dans Netlify → **Site configuration → Environment variables**, ajoute `SERPAPI_API_KEY` avec ta clé SerpApi. Ne la commite pas dans Git.
-4. Déploie le site Netlify puis ouvre `recherche.html`, choisis les dates et clique sur **Rechercher les vols en direct**.
+1. Crée un compte SerpApi (250 recherches gratuites par mois fin 2026) et copie la clé.
+2. Crée un site Netlify à partir de ce dépôt GitHub. `netlify.toml` évite une mise en ligne à chaque relevé, sinon le quota gratuit serait vidé.
+3. Dans Netlify → **Environment variables**, ajoute `SERPAPI_API_KEY`. Ne l'écris jamais dans un fichier.
+4. Mets l'adresse de la fonction dans `SERVICE_LIVE` (`docs/commun.js`). Tant qu'elle est vide, le panneau « Vols en direct » reste caché.
 
-Sans clé ou sans déploiement Netlify, le panneau affiche un message d'indisponibilité et les liens Google Flights/Skyscanner restent disponibles. GitHub Pages seul ne fait pas la recherche temps réel.
-
-Tests du backend avec des réponses simulées : `node test_recherche_live.js`.
+Tests avec des réponses simulées : `node test_recherche_live.js`.

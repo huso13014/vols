@@ -266,8 +266,8 @@
       assistantLink.href = `voyage.html?${params}`;
       assistantLink.textContent = "Créer mon voyage avec ce vol →";
     } else {
-      assistantLink.href = "recherche.html";
-      assistantLink.textContent = "Rechercher ce vol classique →";
+      assistantLink.href = `recherche.html?vers=${item.code}`;
+      assistantLink.textContent = "Voir tous les vols vers cette ville →";
     }
     for (const button of document.querySelectorAll(".deal-card")) button.classList.toggle("selected", button.dataset.code === item.code);
   }
@@ -282,8 +282,20 @@
   function findDestination(query) {
     const sought = simple(query);
     if (!sought) return null;
-    return state.destinations.find(item => simple(item.city[0]) === sought || simple(item.code) === sought || simple(countryName(item.city[1])) === sought)
-      || state.destinations.find(item => simple(item.city[0]).startsWith(sought) || simple(countryName(item.city[1])).startsWith(sought));
+    const exact = item => simple(item.city[0]) === sought || simple(item.code) === sought || ALIAS[item.code]?.includes(sought) || simple(nomPays(item.city[1])) === sought;
+    const begins = item => simple(item.city[0]).startsWith(sought) || simple(nomPays(item.city[1])).startsWith(sought);
+    const all = Object.entries(state.data.villes).map(([code, city]) => ({ code, city })); // villes sans prix relevé comprises
+    return state.destinations.find(exact) || all.find(exact) || state.destinations.find(begins) || all.find(begins);
+  }
+  function showWithoutPrice(item) {
+    const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString("sv");
+    const start = state.month ? [`${state.month}-10`, day(1)].sort()[1] : day(30);
+    const end = new Date(new Date(`${start}T12:00Z`).getTime() + 7 * 864e5).toISOString().slice(0, 10);
+    const near = state.destinations.map(d => [distance(d.city, item.city), d]).filter(([km]) => km <= 300).sort((a, b) => a[0] - b[0]).slice(0, 3);
+    byId("search-feedback").replaceChildren(
+      `Aucun prix relevé pour ${item.city[0]}${state.month ? " ce mois-ci" : ""}, mais il existe sûrement des vols. Regarde les prix en direct (dates à changer sur place) : `,
+      make("span", { className: "feedback-links" }, ...liensRecherche(state.data.depart, item.code, start, end, clamp(state.data.voyageurs || 1, 1, 9)),
+        ...near.map(([km, d]) => make("button", { type: "button", onclick: () => selectDestination(d.code, true) }, `${d.city[0]}, à ${Math.round(km)} km : ${euros(d.price)}`))));
   }
   function setupData(data) {
     state.data = data;
@@ -359,7 +371,7 @@
     event.preventDefault();
     const item = findDestination(byId("destination").value);
     byId("search-feedback").textContent = item ? "" : "Destination introuvable. Essaie une ville, un pays ou un code.";
-    if (item) selectDestination(item.code, true);
+    if (item && !selectDestination(item.code, true)) showWithoutPrice(item);
   });
   byId("destination").addEventListener("input", () => { byId("search-feedback").textContent = ""; });
   byId("deal-list").addEventListener("click", event => {

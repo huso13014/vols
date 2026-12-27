@@ -31,3 +31,13 @@ async function charger(fichier) { const r = await fetch(fichier, { cache: "no-ca
 function lireVols(d, type = "ar") {
   return d.vols.map(l => { const v = Object.fromEntries(d.champs.map((c, i) => [c, l[i]])); v.type = v.type || type; v.escales = Math.max(v.escalesAller, v.escalesRetour || 0); return v; });
 }
+// Recherche complète ailleurs, pour les trajets sans prix relevé. retour vide : aller simple
+function liensRecherche(aeroDe, aeroVers, aller, retour, n) {
+  const court = iso => iso.slice(2, 10).replaceAll("-", "");
+  return [lienGoogle({ aller, retour, aeroDe, aeroVers }, n, "principal"),
+    lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${aeroDe.toLowerCase()}/${aeroVers.toLowerCase()}/${court(aller)}/${retour ? court(retour) + "/" : ""}`, { adultsv2: n })];
+}
+// Adresse de la fonction Netlify, par exemple https://mon-site.netlify.app/.netlify/functions/recherche-vols. Vide : recherche en direct masquée
+const SERVICE_LIVE = "";
+// Autres noms courants des villes de la source
+const ALIAS = { DPS: ["bali"], PMI: ["majorque"], MAH: ["minorque"], TCI: ["tenerife"], HER: ["crete"], HNL: ["hawai"], COV: ["adana"] };
