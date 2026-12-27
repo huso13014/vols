@@ -19,7 +19,7 @@ Le prix de l'hôtel est une estimation faite avec le budget par nuit que tu indi
 
 ## Prix vérifiés
 
-Avant chaque alerte, le bot contrôle le prix sur Google Flights avec la fonction Netlify (6 contrôles par jour au maximum, pour rester dans les 250 recherches gratuites). Si le vol n'est plus une bonne affaire, rien n'est envoyé. Si le service est en panne, l'alerte part avec « Prix non vérifié ».
+Avant chaque alerte, le bot contrôle le prix sur Google Flights avec la fonction Netlify (4 contrôles d'alertes et 3 suivis par jour au maximum, soit 217 recherches par mois sur les 250 gratuites). Si le vol n'est plus une bonne affaire, rien n'est envoyé. Si le service est en panne, l'alerte part avec « Prix non vérifié ».
 
 ## Changer les réglages depuis Telegram
 
@@ -34,6 +34,10 @@ Envoie ces commandes dans le groupe. Le bot répond en général en 10 à 30 min
 | `/escales 1` | Escales maximum dans les alertes (0 = direct, 3 max) |
 | `/prixmax 800` | Prix maximum du vol dans les alertes, en € |
 | `/nuitsmin 3` et `/nuitsmax 14` | Durée du séjour dans les alertes |
+| `/suivre Tokyo, Osaka` | Suivre des destinations, dates libres : un prix en direct par jour, message si ça baisse de 5 %, et un point par semaine |
+| `/suivre Tokyo 10/04/2027 24/04/2027` | Suivre une destination à des dates précises |
+| `/arreter Tokyo` | Arrêter un suivi |
+| `/weekend 100` | Une alerte week-end par jour sous ce prix, trajet jusqu'à l'aéroport compris (0 = non) |
 | `/alertes 3` | Nombre maximum d'alertes par jour (0 = pause) |
 | `/voyageurs 2` | Nombre de personnes pour les liens |
 | `/mois 6` | Nombre de mois surveillés |

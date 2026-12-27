@@ -7,6 +7,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from html import escape
+from re import findall, sub
 from math import asin, cos, isfinite, radians, sin, sqrt
 from pathlib import Path
 from statistics import median
@@ -22,7 +23,7 @@ from storage import write_json_atomic, write_text_atomic
 REGLAGES = Path("reglages.json")
 R = json.loads(REGLAGES.read_text("utf-8"))  # modifiable depuis Telegram, voir AIDE
 LIMITES = {"rayon": (0, 600), "mois": (1, 12), "voyageurs": (1, 9), "baisse": (10, 90), "alertes": (0, 10),
-           "escales": (0, 3), "prixmax": (20, 5000), "nuitsmin": (1, 35), "nuitsmax": (1, 35)}
+           "escales": (0, 3), "prixmax": (20, 5000), "nuitsmin": (1, 35), "nuitsmax": (1, 35), "weekend": (0, 1000)}
 
 
 def validate_reglages(reglages, villes=None):
@@ -42,6 +43,9 @@ def validate_reglages(reglages, villes=None):
         inconnus = [c for c in deps if c not in villes]
         if inconnus:
             erreurs.append("codes de départ inconnus : " + ", ".join(inconnus))
+    suivis = reglages.get("suivis")
+    if not isinstance(suivis, dict) or len(suivis) > 10 or any(d is not None and len(d) != 2 for d in suivis.values()):
+        erreurs.append("suivis doit contenir 10 destinations au maximum")
     if all(isinstance(reglages.get(n), int) and not isinstance(reglages.get(n), bool) for n in ("nuitsmin", "nuitsmax")) \
             and reglages["nuitsmin"] > reglages["nuitsmax"]:
         erreurs.append("nuitsmin ne peut pas être supérieur à nuitsmax")
@@ -50,7 +54,12 @@ def validate_reglages(reglages, villes=None):
     return reglages
 
 
-AIDE = """Recherche :
+AIDE = """Suivre une destination :
+/suivre Tokyo, Osaka : prix du moment, dates libres
+/suivre Tokyo 10/04/2027 24/04/2027 : à tes dates
+/arreter Tokyo : arrêter le suivi
+
+Recherche :
 /departs Marseille, Paris : villes de départ (5 max)
 /rayon 400 : km autour des villes de départ
 /mois 6 : nombre de mois surveillés
@@ -62,6 +71,7 @@ Alertes :
 /nuitsmin 3 : séjour minimum
 /nuitsmax 14 : séjour maximum
 /alertes 3 : nombre maximum par jour (0 = pause)
+/weekend 100 : week-ends sous ce prix, trajet jusqu'à l'aéroport compris (0 = non)
 
 /voyageurs 2 : pour les liens
 /reglages : voir les réglages"""
@@ -70,7 +80,9 @@ JOURS_MIN = 7  # jours d'historique nécessaires pour connaître le prix habitue
 VOLS_MIN = 8  # sinon, nombre de prix nécessaires vers une destination pour calculer sa médiane
 COUT_KM = 0.25  # € par km à vol d'oiseau, aller-retour estimé jusqu'à un aéroport éloigné
 DUREES = [(1, 3), (4, 6), (7, 10), (11, 20), (21, 35)]  # nuits ; un prix n'est comparé qu'à sa tranche
-CONTROLES_JOUR = 6  # vérifications en direct par jour, soit 186 par mois sur les 250 gratuites de SerpApi
+CONTROLES_JOUR = 4  # vérifications d'alertes par jour ; avec les suivis, 217 recherches par mois sur les 250 gratuites
+SUIVIS_JOUR = 3  # destinations suivies contrôlées par jour, à tour de rôle s'il y en a plus
+AEROPORTS = Path("docs/aeroports.json")
 SERVICE_LIVE = "https://vols-ga7w.netlify.app/.netlify/functions/recherche-vols"
 HISTORIQUE = Path("historique.json")
 DONNEES = Path("docs/donnees.json")
@@ -307,24 +319,105 @@ def a_envoyer(plans, alertes, jour, villes, refus={}):
     return list(choisis.values())
 
 
+def est_weekend(v):
+    """Départ du jeudi soir au samedi, retour dimanche ou lundi."""
+    aller, retour = (datetime.fromisoformat(v[c]) for c in ("aller", "retour"))
+    return 1 <= v["nuits"] <= 3 and retour.weekday() in (6, 0) \
+        and (aller.weekday() in (4, 5) or aller.weekday() == 3 and aller.hour >= 17)
+
+
+def weekend_a_envoyer(vols, alertes, refus, jour, villes):
+    """Le week-end le moins cher, trajet jusqu'à l'aéroport compris ; un par jour, deux contrôles au plus."""
+    du_jour = [a for d in (alertes, refus) for a in d.values() if a["jour"] == jour.isoformat()]
+    if sum(bool(a.get("weekend")) for a in du_jour) >= 2 \
+            or any(a.get("weekend") and a["jour"] == jour.isoformat() for a in alertes.values()) \
+            or sum(a["jour"] == jour.isoformat() for a in alertes.values()) >= R["alertes"]:
+        return None
+    limite = (jour - timedelta(days=7)).isoformat()
+    recents = {c for d in (alertes, refus) for c, a in d.items() if a["jour"] >= limite}
+    acces = {de: cout_acces(de, villes) for de in {v["de"] for v in vols}}
+    bons = [{**v, "acces": acces[v["de"]], "weekend": True} for v in vols
+            if v["prix"] + acces[v["de"]] <= R["weekend"] and v["vers"] not in recents
+            and max(v["escalesAller"], v["escalesRetour"]) <= R["escales"] and est_weekend(v)]
+    return min(bons, key=lambda v: v["prix"] + v["acces"], default=None)
+
+
+def chercher_direct(de, vers, aller, retour):
+    """Vols Google Flights du moment, prix par personne ; de et vers acceptent plusieurs aéroports séparés par des virgules."""
+    n, escales = R["voyageurs"], R["escales"]
+    vols = get_json(SERVICE_LIVE + "?" + urlencode({
+        "type": "ar", "de": de, "vers": vers, "aller": aller, "retour": retour,
+        "voyageurs": n, "escales": escales if escales < 3 else 9}), attempts=2, label="prix en direct")["vols"]
+    return [{"aeroDe": v["trajets"][0]["de"], "aeroVers": v["trajets"][-1]["vers"], "aller": v["trajets"][0]["aller"],
+             "arrivee": v["trajets"][-1]["arrivee"][:10], "compagnie": v["trajets"][0]["compagnie"],
+             "escalesAller": v["escales"], "prix": round(v["prix"] / n), "verifie": True}
+            for v in vols if v["escales"] <= escales]
+
+
 def verifier(p):
     """Remplace le prix relevé, parfois périmé, par celui de Google Flights ; None si le vol n'est plus une bonne affaire."""
-    n, escales = R["voyageurs"], R["escales"]
     try:
-        vols = get_json(SERVICE_LIVE + "?" + urlencode({
-            "type": "ar", "de": p["aeroDe"], "vers": p["aeroVers"], "aller": p["aller"][:10], "retour": p["retour"][:10],
-            "voyageurs": n, "escales": escales if escales < 3 else 9}), attempts=2, label="prix en direct")["vols"]
-        direct = min((v for v in vols if v["escales"] <= escales), key=lambda v: v["prix"], default=None)
-        if not direct:
-            return None
-        prix, premier = round(direct["prix"] / n), direct["trajets"][0]
-        verifie = {**p, "prix": prix, "verifie": True, "aller": premier["aller"], "compagnie": premier["compagnie"],
-                   "escalesAller": direct["escales"]}
+        directs = chercher_direct(p["aeroDe"], p["aeroVers"], p["aller"][:10], p["retour"][:10])
     except (RuntimeError, KeyError, TypeError, IndexError) as e:
         print(f"Prix non vérifié vers {p['vers']} : {e!r}")
         return p  # l'alerte part quand même, avec un avertissement
-    bon = prix <= R["prixmax"] and prix + p["acces"] <= p["reference"] * (1 - R["baisse"] / 100)
-    return verifie if bon else None
+    if not directs:
+        return None
+    v = {**p, **min(directs, key=lambda d: d["prix"])}
+    maxi = R["weekend"] if p.get("weekend") else p["reference"] * (1 - R["baisse"] / 100)
+    return v if v["prix"] <= R["prixmax"] and v["prix"] + p["acces"] <= maxi else None
+
+
+def dates_a_tester(code, vols, tour, jour, villes):
+    """Dates du vol relevé le moins cher une fois sur deux, sinon un mois différent à chaque passage."""
+    connus = [v for v in vols if v["vers"] == code and 3 <= v["nuits"] <= 21]  # ni escapade ni séjour d'un mois
+    if connus and tour % 2 == 0:
+        v = min(connus, key=lambda v: v["prix"] + cout_acces(v["de"], villes))
+        return v["aller"][:10], v["retour"][:10]
+    aller = jour + timedelta(days=30 * (1 + (tour // 2 if connus else tour) % 6))
+    aller += timedelta(days=(1 - aller.weekday()) % 7)  # mardi, souvent moins cher
+    nuits = 14 if distance_km(villes[code], villes[R["departs"][0]]) > 5000 else 7
+    return aller.isoformat(), (aller + timedelta(days=nuits)).isoformat()
+
+
+def suivre(vols, suivis, jour, villes, envoyer):
+    """Un prix en direct par jour et par destination suivie ; message au début, si ça baisse de 5 %, puis chaque semaine."""
+    for code in set(suivis) - set(R["suivis"]):
+        del suivis[code]
+    aujourdhui, semaine = jour.isoformat(), (jour - timedelta(days=7)).isoformat()
+    actifs = [c for c, d in R["suivis"].items() if not d or d[0] > aujourdhui]
+    a_faire = sorted((c for c in actifs if suivis.get(c, {}).get("jour") != aujourdhui),
+                     key=lambda c: suivis.get(c, {}).get("jour", ""))
+    faits = sum(s["jour"] == aujourdhui for s in suivis.values())
+    # les aéroports de départ qui desservent le plus de villes, Marseille en tête
+    ville_de, dessertes = {}, defaultdict(set)
+    for v in vols:
+        ville_de[v["aeroDe"]] = v["de"]
+        dessertes[v["aeroDe"]].add(v["vers"])
+    departs = sorted(dessertes, key=lambda a: (ville_de[a] not in R["departs"], -len(dessertes[a])))[:7]
+    aeroports = json.loads(AEROPORTS.read_text("utf-8"))
+    for code in a_faire[:max(0, SUIVIS_JOUR - faits)]:
+        s = suivis.get(code, {})
+        aller, retour = R["suivis"][code] or dates_a_tester(code, vols, s.get("tour", 0), jour, villes)
+        try:
+            directs = chercher_direct(",".join(departs), ",".join(aeroports.get(code, [code])), aller, retour)
+        except (RuntimeError, KeyError, TypeError, IndexError) as e:
+            print(f"Suivi de {code} impossible : {e!r}")
+            continue
+        s = suivis[code] = {**s, "jour": aujourdhui, "tour": s.get("tour", 0) + 1}
+        lot = [{**d, "de": ville_de[d["aeroDe"]], "vers": code, "retour": retour, "acces": cout_acces(ville_de[d["aeroDe"]], villes),
+                "nuits": (date.fromisoformat(retour) - date.fromisoformat(d["arrivee"])).days}
+               for d in directs if d["aeroDe"] in ville_de]
+        if not lot:
+            print(f"Suivi de {code} : aucun vol du {aller} au {retour}")
+            continue
+        p = min(lot, key=lambda v: v["prix"] + v["acces"])
+        cout = p["prix"] + p["acces"]
+        if "prix" not in s or cout <= s["prix"] * 0.95 or s["message"] <= semaine:
+            p["suivi"] = s.get("prix", cout)
+            p["principal"] = min((v["prix"] for v in lot if v["de"] == R["departs"][0]), default=None)
+            envoyer(p)
+            s.update(prix=cout, message=aujourdhui)
 
 
 def lien_google(v):
@@ -354,7 +447,19 @@ def texte_escales(n):
 def message(p, villes, compagnies, pays):
     """Une alerte au format HTML de Telegram."""
     de, vers = escape(villes[p["de"]][0]), escape(villes[p["vers"]][0])
-    compare = "prix habituel" if p["source"] == "trajet" else f"prix médian vers {vers}"
+    if "suivi" in p:
+        titre, cout = "👀 Suivi", p["prix"] + p["acces"]
+        ecart = cout - p["suivi"]
+        ligne_prix = ("Meilleur prix trouvé pour ces dates\n" if not ecart else
+                      f"{abs(ecart)} € de {'moins' if ecart < 0 else 'plus'} qu'à mon dernier message, trajet jusqu'à l'aéroport compris\n")
+        principal = villes[R["departs"][0]][0]
+        if p["principal"] and p["de"] != R["departs"][0]:
+            ligne_prix += f'Depuis {escape(principal)} : {p["principal"]} €\n'
+    elif p.get("weekend"):
+        titre, ligne_prix = "🎒 Week-end", ""
+    else:
+        compare = "prix habituel" if p["source"] == "trajet" else f"prix médian vers {vers}"
+        titre, ligne_prix = "✈️", f'-{1 - p["prix"] / p["reference"]:.0%} ({compare} : {p["reference"]} €)\n'
     aller, retour = (datetime.fromisoformat(p[c]) for c in ("aller", "retour"))
     acces = f'Compte environ {p["acces"]} € pour aller à {de} et revenir\n' if p["acces"] else ""
     n = R["voyageurs"]
@@ -364,8 +469,8 @@ def message(p, villes, compagnies, pays):
     else:
         prix_sur = "⚠️ Prix non vérifié, il a pu changer"
         ligne_retour = f'Retour {retour:%d/%m/%Y à %H:%M}, {texte_escales(p["escalesRetour"])}'
-    return (f'✈️ <b>{de} → {vers} : {p["prix"]} € A/R par personne</b>\n{prix_sur}\n{total}'
-            f'-{1 - p["prix"] / p["reference"]:.0%} ({compare} : {p["reference"]} €)\n'
+    return (f'{titre} <b>{de} → {vers} : {p["prix"]} € A/R par personne</b>\n{prix_sur}\n{total}'
+            f'{ligne_prix}'
             f'{acces}'
             f'Aller {aller:%d/%m/%Y à %H:%M}, {texte_escales(p["escalesAller"])}\n'
             f'{ligne_retour}\n'
@@ -419,18 +524,32 @@ def appliquer(texte, reglages, villes):
             if not valeur.strip().isdecimal() or not mini <= int(valeur) <= maxi:
                 raise ValueError(f"Indique un nombre entre {mini} et {maxi}, par exemple /{nom} {R[nom]}")
             reglages[nom] = int(valeur)
+        elif nom == "suivre":
+            dates = [datetime.strptime(d, "%d/%m/%Y").date().isoformat() for d in findall(r"\d+/\d+/\d+", valeur)]
+            codes = [trouver_ville(v, villes) for v in sub(r"\d+/\d+/\d+", "", valeur).split(",") if v.strip()]
+            if not codes or len(dates) not in (0, 2) or dates and not date.today().isoformat() < dates[0] < dates[1]:
+                raise ValueError("Écris par exemple /suivre Tokyo, ou /suivre Tokyo 10/04/2027 24/04/2027 avec des dates à venir.")
+            reglages["suivis"] = {**reglages["suivis"], **{c: dates or None for c in codes}}
+        elif nom == "arreter":
+            code = trouver_ville(valeur, villes)
+            reglages["suivis"] = {c: d for c, d in reglages["suivis"].items() if c != code}
         elif nom != "reglages":
             return AIDE
         validate_reglages(reglages, villes)
     except ValueError as e:
+        if "does not match format" in str(e) or "day " in str(e):
+            e = "Cette date n'existe pas. Écris-la comme 24/04/2027."
         reglages.clear()
         reglages.update(avant)
         return str(e)
     departs = ", ".join(villes[c][0] for c in reglages["departs"])
-    return (f'Départs : {departs}\nRayon : {reglages["rayon"]} km\nMois surveillés : {reglages["mois"]}\n'
+    suivis = ", ".join(villes.get(c, [c])[0] + (f" (du {date.fromisoformat(d[0]):%d/%m/%Y} au {date.fromisoformat(d[1]):%d/%m/%Y})" if d else "")
+                       for c, d in reglages["suivis"].items()) or "aucun"
+    return (f'Suivis : {suivis}\n\nDéparts : {departs}\nRayon : {reglages["rayon"]} km\nMois surveillés : {reglages["mois"]}\n'
             f'Voyageurs : {reglages["voyageurs"]}\n\nAlertes : {reglages["alertes"]} par jour maximum\n'
             f'Baisse minimum : {reglages["baisse"]} %\nEscales maximum : {reglages["escales"]}\n'
-            f'Prix maximum : {reglages["prixmax"]} €\nSéjour : {reglages["nuitsmin"]} à {reglages["nuitsmax"]} nuits')
+            f'Prix maximum : {reglages["prixmax"]} €\nSéjour : {reglages["nuitsmin"]} à {reglages["nuitsmax"]} nuits\n'
+            f'Week-ends : {str(reglages["weekend"]) + " € maximum" if reglages["weekend"] else "non"}')
 
 
 def lire_commandes():
@@ -450,7 +569,7 @@ def lire_commandes():
     change = json.dumps(R) != avant
     if change:
         write_text_atomic(REGLAGES, json.dumps(R, indent=2) + "\n")
-        reponses.append("C'est enregistré. Je relance une recherche, la page sera à jour dans quelques minutes.")
+        reponses.append("C'est enregistré. Je relance une recherche, résultat dans quelques minutes.")
     telegram("getUpdates", offset=recus[-1]["update_id"] + 1, limit=1)  # marque les messages comme lus
     if reponses:
         ecrire("\n\n".join(dict.fromkeys(reponses))[:4096])
@@ -528,17 +647,23 @@ def main():
     refus = etat["refus"] = {c: r for c, r in etat.get("refus", {}).items() if r["jour"] >= limite}
     faits = sum(a["jour"] == jour.isoformat() for d in (refus, etat["alertes"]) for a in d.values())
     envoyees = 0
+
+    def envoyer(p):
+        ecrire(message(p, villes, compagnies, pays), parse_mode="HTML")
     try:
+        suivre(vols, etat.setdefault("suivis", {}), jour, villes, envoyer)
         for _ in range(CONTROLES_JOUR - faits):
-            p = next(iter(a_envoyer(plans, etat["alertes"], jour, villes, refus)), None)
+            p = weekend_a_envoyer(vols, etat["alertes"], refus, jour, villes) \
+                or next(iter(a_envoyer(plans, etat["alertes"], jour, villes, refus)), None)
             if not p:
                 break
             verifie = verifier(p)
             if verifie:
-                ecrire(message(verifie, villes, compagnies, pays), parse_mode="HTML")
+                envoyer(verifie)
                 envoyees += 1
             # on garde le prix relevé : c'est lui qu'on comparera au prochain relevé
-            (etat["alertes"] if verifie else refus)[p["vers"]] = {"jour": jour.isoformat(), "prix": p["prix"]}
+            (etat["alertes"] if verifie else refus)[p["vers"]] = {
+                "jour": jour.isoformat(), "prix": p["prix"], **({"weekend": True} if p.get("weekend") else {})}
     finally:  # l'historique est gardé même si Telegram échoue ; l'alerte sera retentée
         write_json_atomic(HISTORIQUE, etat, indent=0)
     print(f"{envoyees} alertes envoyées, {sum(r['jour'] == jour.isoformat() for r in refus.values())} écartées aujourd'hui")

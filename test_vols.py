@@ -21,7 +21,8 @@ def lire(*bruts):
 
 class TestVols(unittest.TestCase):
     def setUp(self):
-        reglages = {"departs": ["PAR"], "baisse": 40, "alertes": 3, "escales": 1, "prixmax": 500, "nuitsmin": 1, "nuitsmax": 20}
+        reglages = {"departs": ["PAR"], "baisse": 40, "alertes": 3, "escales": 1, "prixmax": 500, "nuitsmin": 1, "nuitsmax": 20,
+                    "weekend": 100, "suivis": {}}
         p = patch.dict(vols.R, reglages)
         p.start()
         self.addCleanup(p.stop)
@@ -76,7 +77,8 @@ class TestVols(unittest.TestCase):
         p = {**lire(brut(35))[0], "reference": 100, "source": "trajet", "acces": 0}
 
         def direct(prix, escales=0):
-            return {"prix": prix, "escales": escales, "trajets": [{"aller": "2027-02-01T09:30", "compagnie": "Ryanair"}]}
+            return {"prix": prix, "escales": escales, "trajets": [{"de": "ORY", "vers": "BCN", "aller": "2027-02-01T09:30",
+                                                                     "arrivee": "2027-02-01T11:00", "compagnie": "Ryanair"}]}
 
         def avec(*lot):
             with patch("vols.get_json", return_value={"vols": list(lot)}):
@@ -91,6 +93,43 @@ class TestVols(unittest.TestCase):
         self.assertIn("Ryanair", texte)
         with patch("vols.get_json", side_effect=RuntimeError("panne")):
             self.assertIn("non vérifié", vols.message(vols.verifier(p), VILLES, {}, {}))
+
+    @patch.dict(vols.R, voyageurs=2)
+    def test_weekend(self):
+        vols_lus = lire(brut(90, aller="2027-03-12T18:00:00+01:00", retour="2027-03-14T20:00:00+01:00"),  # vendredi au dimanche
+                        brut(20))  # mercredi au samedi
+        p = vols.weekend_a_envoyer(vols_lus, {}, {}, JOUR, VILLES)
+        self.assertEqual(p["prix"], 90)
+        self.assertIn("🎒", vols.message(p, VILLES, {}, {}))
+        deja = {"XXX": {"jour": JOUR.isoformat(), "prix": 50, "weekend": True}}
+        self.assertIsNone(vols.weekend_a_envoyer(vols_lus, deja, {}, JOUR, VILLES))  # un par jour
+        with patch.dict(vols.R, weekend=80):
+            self.assertIsNone(vols.weekend_a_envoyer(vols_lus, {}, {}, JOUR, VILLES))
+
+    @patch.dict(vols.R, voyageurs=2, suivis={"BCN": None})
+    def test_suivi(self):
+        relevés, suivis, envoyes = lire(brut(50)), {}, []
+
+        def passage(prix, jours):
+            leg = {"de": "ORY", "vers": "BCN", "aller": "2027-03-10T09:30", "arrivee": "2027-03-10T11:00", "compagnie": "Vueling"}
+            with patch("vols.get_json", return_value={"vols": [{"prix": prix * 2, "escales": 0, "trajets": [leg]}] if prix else []}) as g:
+                vols.suivre(relevés, suivis, JOUR + timedelta(days=jours), VILLES, envoyes.append)
+            return len(envoyes), g.call_count
+        self.assertEqual(passage(100, 0), (1, 1))  # premier message
+        self.assertEqual(passage(10, 0), (1, 0))  # une seule recherche par jour
+        self.assertEqual(passage(98, 1), (1, 1))  # baisse trop faible
+        self.assertEqual(passage(80, 2), (2, 1))
+        self.assertIn("20 € de moins", vols.message(envoyes[1], VILLES, {}, {}))
+        self.assertEqual(passage(0, 3), (2, 1))  # aucun vol ces jours-là
+        self.assertEqual(passage(120, 9), (3, 1))  # point de la semaine, même si le prix a monté
+        with patch.dict(vols.R, suivis={}):
+            passage(1, 10)
+        self.assertEqual(suivis, {})
+
+    def test_dates_a_tester(self):
+        self.assertEqual(vols.dates_a_tester("BCN", lire(brut(50)), 0, JOUR, VILLES), ("2027-03-10", "2027-03-13"))
+        dates = {vols.dates_a_tester("BCN", [], t, JOUR, VILLES)[0][:7] for t in range(6)}
+        self.assertGreaterEqual(len(dates), 5)  # sans prix relevé, on parcourt les mois
 
     def test_message_echappe(self):
         p = {**lire(brut(60))[0], "reference": 100, "source": "trajet", "acces": 0}
@@ -121,6 +160,19 @@ class TestCommandes(unittest.TestCase):
         for t in ["/departs osaka, bcn, Paris", "/rayon@MonBot 250", "/baisse 30", "/escales 0"]:
             vols.appliquer(t, self.r, self.villes)
         self.assertEqual(self.r, {**vols.R, "departs": ["OSA", "BCN", "PAR"], "rayon": 250, "baisse": 30, "escales": 0})
+
+    def test_suivre_et_arreter(self):
+        self.r["suivis"] = {}
+        self.assertIn("Ōsaka", vols.appliquer("/suivre osaka, lille", self.r, self.villes))
+        self.assertEqual(self.r["suivis"], {"OSA": None, "LIL": None})
+        vols.appliquer("/suivre BCN 10/04/2099 24/04/2099", self.r, self.villes)
+        self.assertEqual(self.r["suivis"]["BCN"], ["2099-04-10", "2099-04-24"])
+        for t in ("/suivre BCN 24/04/2099 10/04/2099", "/suivre BCN 31/02/2099 10/04/2099", "/suivre BCN 10/04/2099", "/suivre"):
+            avant = dict(self.r)
+            self.assertNotIn("Suivis :", vols.appliquer(t, self.r, self.villes))
+            self.assertEqual(self.r, avant)
+        vols.appliquer("/arreter BCN", self.r, self.villes)
+        self.assertEqual(self.r["suivis"], {"OSA": None, "LIL": None})
 
     def test_erreurs_ne_changent_rien(self):
         avant = dict(self.r)

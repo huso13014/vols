@@ -10,5 +10,11 @@
   "escales": 2,
   "prixmax": 1500,
   "nuitsmin": 1,
-  "nuitsmax": 35
+  "nuitsmax": 35,
+  "weekend": 100,
+  "suivis": {
+    "TYO": null,
+    "OSA": null,
+    "GZT": null
+  }
 }
