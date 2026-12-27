@@ -12,6 +12,10 @@ assert.equal(paramsAR.adults, "2");
 assert.equal(paramsAR.stops, "2");
 assert.equal(paramsAR.sort_by, "2");
 
+const libre = construireParams({ de: "MRS", vers: "GZT", type: "ar", libre: "1", sejour: "3" });
+assert.equal(libre.engine, "google_travel_explore");
+assert.equal(libre.travel_duration, "3");
+
 const paramsAS = construireParams({ de: "MRS", vers: "GZT", aller: "2027-02-10", type: "as", escales: "0" });
 assert.equal(paramsAS.type, "2");
 assert.equal(paramsAS.stops, "1");

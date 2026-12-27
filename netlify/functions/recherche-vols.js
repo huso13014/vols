@@ -25,6 +25,10 @@ function construireParams(query = {}) {
   const de = String(query.de || "").toUpperCase(), vers = String(query.vers || "").toUpperCase();
   if (!type || !CODES.test(de) || !CODES.test(vers) || de === vers)
     throw new Error("Choisis un départ et une destination valides.");
+  if (query.libre) return { // meilleures dates des 6 prochains mois ; sejour : 1 week-end, 2 une semaine, 3 deux semaines
+    engine: "google_travel_explore", departure_id: de, arrival_id: vers, currency: "EUR", hl: "fr", gl: "fr", type: "1",
+    travel_duration: String(entier(query.sejour, 2, 1, 3)), travel_mode: "1", adults: String(entier(query.voyageurs, 1, 1, 9)),
+  };
   if (!dateValide(query.aller)) throw new Error("Choisis une date de départ valide.");
 
   const params = {
@@ -102,6 +106,10 @@ async function handler(event = {}) {
     if (data?.error) {
       console.error("SerpApi", masquer(String(data.error), cle).slice(0, 300));
       return reponse(502, { error: "Le service de vols en direct a refusé la recherche." });
+    }
+    if (params.engine === "google_travel_explore") {
+      const { search_metadata, search_parameters, ...resultat } = data;
+      return reponse(200, resultat);
     }
     return reponse(200, normaliserResultat(data));
   } catch (e) {
