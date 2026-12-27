@@ -58,7 +58,7 @@
   </details>
   <section aria-live="polite">
     <section id="live" class="live" hidden aria-labelledby="live-titre">
-      <div class="live-tete"><div><h2 id="live-titre">Vols en direct</h2><p class="note">Recherche Google Flights en temps réel via SerpApi.</p></div><button id="lancer-live" type="button" class="principal">Rechercher les vols en direct</button></div>
+      <div class="live-tete"><div><h2 id="live-titre">Vols en direct</h2><p class="note">Les vrais prix de Google Flights, maintenant. Une recherche compte sur tes 250 gratuites du mois.</p></div><button id="lancer-live" type="button" class="principal">Rechercher les vols en direct</button></div>
       <div class="live_dates"><label class="champ">Date de départ<input id="live-aller" type="date"></label><label class="champ" id="live-retour-champ">Date de retour<input id="live-retour" type="date"></label></div>
       <p id="live-statut" class="note" aria-live="polite">Choisis tes dates, puis lance la recherche.</p>
       <ul id="live-liste" class="live-liste"></ul>
@@ -96,7 +96,7 @@ $("escales").append(...[["9", "Peu importe"], ["0", "Direct seulement"], ["1", "
 for (const n of ["heureAller", "heureRetour"]) $(n).append(...["Nuit, 0 h à 6 h", "Matin, 6 h à 12 h", "Après-midi, 12 h à 18 h", "Soir, 18 h à 24 h"].map((t, i) => choix("checkbox", n, i, t)));
 if (matchMedia("(max-width: 900px)").matches) document.querySelector(".filtres").open = false;
 
-Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch(() => null)]).then(([d, dAS]) => {
+Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch(() => null), charger("aeroports.json")]).then(([d, dAS, aeroports]) => {
   const { villes } = d, compagnies = { ...(dAS?.compagnies || {}), ...d.compagnies };
   const vols = [...lireVols(d, "ar"), ...(dAS ? lireVols(dAS, "as") : [])];
   const nom = c => `${villes[c][0]} (${c})`, nomCie = c => compagnies[c] || c;
@@ -194,7 +194,9 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
   function choisirJour(iso) {
     if (!estAllerSimple() && dates.aller && !dates.retour && iso > dates.aller) { dates.retour = iso; $("agenda").hidden = true; }
     else Object.assign(dates, { aller: iso, retour: null });
-    dates.mois = null; relancer();
+    dates.mois = null;
+    liveAller.value = dates.aller; liveRetour.min = dates.aller; liveRetour.value = dates.retour || ajouter(dates.aller, 7);
+    relancer();
   }
   function agenda(liste) {
     const simple = estAllerSimple();
@@ -264,20 +266,20 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
     if (!lieu || lieu.pays) return null;
     const de = manuel("rayonDe") && pris.de.size === 1 ? [...pris.de][0] : f.de.value;
     const vers = manuel("rayonVers") && pris.vers.size === 1 ? [...pris.vers][0] : lieu.ville;
-    return { de, vers };
+    return { de: (aeroports[de] || [de]).join(), vers: (aeroports[vers] || [vers]).join() };
   }
   function trajetLive(t) {
     return el("div", { className: "trajet" }, el("div", {}, el("b", {}, t.aller.slice(11)), t.de),
       el("div", { className: "ligne" }, jour(t.aller), `${t.compagnie}${t.numero ? " " + t.numero : ""}, ${temps(t.duree)}`),
       el("div", {}, el("b", {}, t.vers)));
   }
-  function carteLive(v, lienRecherche) {
+  function carteLive(v, lienRecherche, n) {
     if (!v.trajets?.length) return null;
     const premier = v.trajets[0], dernier = v.trajets[v.trajets.length - 1];
     return el("li", { className: "vol" },
       el("div", { className: "trajets" }, el("h3", {}, `${premier.nomDe} → ${dernier.nomVers}`),
-        ...v.trajets.map(trajetLive), el("p", { className: "note" }, `${v.type === "Round trip" ? "Aller-retour" : "Aller simple"}, ${v.escales ? pluriel(v.escales, "escale") : "Direct"}`)),
-      el("div", { className: "achat" }, el("p", { className: "prix" }, euros(v.prix)), el("p", { className: "note" }, "Prix affiché par Google Flights"),
+        ...v.trajets.map(trajetLive), el("p", { className: "note" }, `${v.escales ? pluriel(v.escales, "escale") : "Direct"}${v.type === "Round trip" ? ". Le retour se choisit sur Google Flights, il est compris dans le prix" : ", aller simple"}`)),
+      el("div", { className: "achat" }, el("p", { className: "prix" }, euros(v.prix / n)), el("p", { className: "note" }, `par personne${n > 1 ? `, ${euros(v.prix)} pour ${n}` : ""}${v.type === "Round trip" ? ", aller-retour" : ""}`),
         el("a", { href: lienRecherche || v.lien || "https://www.google.com/travel/flights", target: "_blank", rel: "noopener", className: "principal" }, "Voir sur Google Flights")));
   }
   async function rechercherLive() {
@@ -293,14 +295,13 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
       const data = await reponse.json().catch(() => ({}));
       if (!reponse.ok) throw new Error(data.error || "La recherche en direct est indisponible.");
       const vols = Array.isArray(data.vols) ? data.vols : [];
-      liveStatut.textContent = vols.length ? `${vols.length} vol${vols.length > 1 ? "s" : ""} en direct trouvé${vols.length > 1 ? "s" : ""}. Prix affichés par Google Flights.` : "Aucun vol en direct pour ces critères. Essaie d'autres dates ou d'élargir les aéroports.";
-      liveListe.replaceChildren(...vols.map(v => carteLive(v, data.lien_recherche)).filter(Boolean));
+      liveStatut.textContent = vols.length ? `${vols.length} vol${vols.length > 1 ? "s" : ""} en direct trouvé${vols.length > 1 ? "s" : ""}, du moins cher au plus cher.` : "Aucun vol en direct pour ces critères. Essaie d'autres dates ou d'élargir les aéroports.";
+      liveListe.replaceChildren(...vols.sort((a, b) => a.prix - b.prix).map(v => carteLive(v, data.lien_recherche, params.voyageurs)).filter(Boolean));
     } catch (e) {
       liveStatut.textContent = `${e.message} Tu peux utiliser les liens Google Flights ou Skyscanner ci-dessous.`;
       liveListe.replaceChildren();
     } finally { boutonLive.disabled = false; }
   }
-  $("live").hidden = !SERVICE_LIVE;
   $("lancer-live").addEventListener("click", rechercherLive);
 
   function filtrer(lieu, rayonVers = f.rayonVers.value) {
@@ -343,6 +344,7 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
   function afficher() {
     const saisie = simple(f.vers.value), choixLieux = saisie ? chercherLieu(saisie) : [], lieu = choixLieux.length === 1 ? choixLieux[0] : null, partout = !lieu || lieu.pays, allerSimple = estAllerSimple();
     majMode();
+    $("live").hidden = !SERVICE_LIVE || !codesLive();
     $("maj").textContent = `Meilleurs prix ${allerSimple ? "aller simple" : "aller-retour"} relevés via Travelpayouts le ${new Date(d.maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} — échantillon, pas tous les vols.`;
     $("retour").hidden = !saisie;
     for (const o of f.rayonVers.options) o.disabled = !!partout && +o.value > 0;
@@ -439,9 +441,11 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
     }
     setTimeout(() => { bouton.textContent = "Copier le lien"; }, 2000);
   });
+  const direct = new URLSearchParams(location.search).has("direct"); // lien « prix en direct » du globe
   appliquerParams();
   initialiserLive();
   afficher();
+  if (direct && !$("live").hidden) { rechercherLive(); $("live").scrollIntoView(); }
   champPasseport(relancer).then(r => { regleVisa = r; relancer(); }).catch(e => { console.error(e); $("passeport").closest("label").hidden = true; });
 }).catch(e => { console.error(e); $("maj").textContent = "Les prix ne sont pas disponibles pour le moment. Réessaie dans quelques minutes."; });
 }</script></body></html>

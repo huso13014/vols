@@ -38,6 +38,6 @@ function liensRecherche(aeroDe, aeroVers, aller, retour, n) {
     lien("Skyscanner", `https://www.skyscanner.fr/transport/vols/${aeroDe.toLowerCase()}/${aeroVers.toLowerCase()}/${court(aller)}/${retour ? court(retour) + "/" : ""}`, { adultsv2: n })];
 }
 // Adresse de la fonction Netlify, par exemple https://mon-site.netlify.app/.netlify/functions/recherche-vols. Vide : recherche en direct masquée
-const SERVICE_LIVE = "";
+const SERVICE_LIVE = "https://vols-ga7w.netlify.app/.netlify/functions/recherche-vols";
 // Autres noms courants des villes de la source
 const ALIAS = { DPS: ["bali"], PMI: ["majorque"], MAH: ["minorque"], TCI: ["tenerife"], HER: ["crete"], HNL: ["hawai"], COV: ["adana"] };

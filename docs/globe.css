@@ -198,4 +198,4 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .feedback-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .feedback-links > * { display: inline-grid; place-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #69e4df66; background: none; color: #eaf4f5; font: 600 .95rem Gabarito, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
-.feedback-links .principal { background: #69e4df; color: #07151f; }
+.feedback-links .principal:first-child { background: #69e4df; color: #07151f; }

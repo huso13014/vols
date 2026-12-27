@@ -58,4 +58,6 @@ Travelpayouts ne connaît que les prix cherchés récemment par d'autres personn
 3. Dans Netlify → **Environment variables**, ajoute `SERPAPI_API_KEY`. Ne l'écris jamais dans un fichier.
 4. Mets l'adresse de la fonction dans `SERVICE_LIVE` (`docs/commun.js`). Tant qu'elle est vide, le panneau « Vols en direct » reste caché.
 
+`docs/aeroports.json` donne les aéroports des villes qui ont un code à part (Osaka : KIX, ITM, UKB), car Google refuse les codes de ville.
+
 Tests avec des réponses simulées : `node test_recherche_live.js`.

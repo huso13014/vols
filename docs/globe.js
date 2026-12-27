@@ -294,7 +294,7 @@
     const near = state.destinations.map(d => [distance(d.city, item.city), d]).filter(([km]) => km <= 300).sort((a, b) => a[0] - b[0]).slice(0, 3);
     byId("search-feedback").replaceChildren(
       `Aucun prix relevé pour ${item.city[0]}${state.month ? " ce mois-ci" : ""}, mais il existe sûrement des vols. Regarde les prix en direct (dates à changer sur place) : `,
-      make("span", { className: "feedback-links" }, ...liensRecherche(state.data.depart, item.code, start, end, clamp(state.data.voyageurs || 1, 1, 9)),
+      make("span", { className: "feedback-links" }, make("a", { className: "principal", href: `recherche.html?vers=${item.code}&rayonDe=0&direct=1&aller=${start}&retour=${end}` }, "Voir les prix ici"), ...liensRecherche(state.data.depart, item.code, start, end, clamp(state.data.voyageurs || 1, 1, 9)),
         ...near.map(([km, d]) => make("button", { type: "button", onclick: () => selectDestination(d.code, true) }, `${d.city[0]}, à ${Math.round(km)} km : ${euros(d.price)}`))));
   }
   function setupData(data) {
