@@ -70,6 +70,8 @@ JOURS_MIN = 7  # jours d'historique nécessaires pour connaître le prix habitue
 VOLS_MIN = 8  # sinon, nombre de prix nécessaires vers une destination pour calculer sa médiane
 COUT_KM = 0.25  # € par km à vol d'oiseau, aller-retour estimé jusqu'à un aéroport éloigné
 DUREES = [(1, 3), (4, 6), (7, 10), (11, 20), (21, 35)]  # nuits ; un prix n'est comparé qu'à sa tranche
+CONTROLES_JOUR = 6  # vérifications en direct par jour, soit 186 par mois sur les 250 gratuites de SerpApi
+SERVICE_LIVE = "https://vols-ga7w.netlify.app/.netlify/functions/recherche-vols"
 HISTORIQUE = Path("historique.json")
 DONNEES = Path("docs/donnees.json")
 DONNEES_ALLER_SIMPLE = Path("docs/donnees-aller-simple.json")
@@ -283,8 +285,8 @@ def cout_acces(ville, villes):
     return round(COUT_KM * min(distance_km(villes[ville], villes[d]) for d in R["departs"]))
 
 
-def a_envoyer(plans, alertes, jour, villes):
-    """Une alerte par destination et par semaine, sauf si le prix a encore baissé.
+def a_envoyer(plans, alertes, jour, villes, refus={}):
+    """Une alerte (ou un refus après contrôle) par destination et par semaine, sauf si le prix a encore baissé.
 
     La baisse doit rester suffisante une fois ajouté le trajet jusqu'à l'aéroport de départ.
     """
@@ -295,7 +297,7 @@ def a_envoyer(plans, alertes, jour, villes):
     reste = R["alertes"] - sum(a["jour"] == jour.isoformat() for a in alertes.values())
     choisis = {}
     for p in plans:
-        derniere = alertes.get(p["vers"])
+        derniere = max((d[p["vers"]] for d in (alertes, refus) if p["vers"] in d), key=lambda a: (a["jour"], -a["prix"]), default=None)
         if (len(choisis) < reste and p["vers"] not in choisis
                 and max(p["escalesAller"], p["escalesRetour"]) <= R["escales"]
                 and p["prix"] + p["acces"] <= p["reference"] * (1 - R["baisse"] / 100)
@@ -303,6 +305,26 @@ def a_envoyer(plans, alertes, jour, villes):
                 and (not derniere or derniere["jour"] < limite or p["prix"] < derniere["prix"])):
             choisis[p["vers"]] = p
     return list(choisis.values())
+
+
+def verifier(p):
+    """Remplace le prix relevé, parfois périmé, par celui de Google Flights ; None si le vol n'est plus une bonne affaire."""
+    n, escales = R["voyageurs"], R["escales"]
+    try:
+        vols = get_json(SERVICE_LIVE + "?" + urlencode({
+            "type": "ar", "de": p["aeroDe"], "vers": p["aeroVers"], "aller": p["aller"][:10], "retour": p["retour"][:10],
+            "voyageurs": n, "escales": escales if escales < 3 else 9}), attempts=2, label="prix en direct")["vols"]
+        direct = min((v for v in vols if v["escales"] <= escales), key=lambda v: v["prix"], default=None)
+        if not direct:
+            return None
+        prix, premier = round(direct["prix"] / n), direct["trajets"][0]
+        verifie = {**p, "prix": prix, "verifie": True, "aller": premier["aller"], "compagnie": premier["compagnie"],
+                   "escalesAller": direct["escales"]}
+    except (RuntimeError, KeyError, TypeError, IndexError) as e:
+        print(f"Prix non vérifié vers {p['vers']} : {e!r}")
+        return p  # l'alerte part quand même, avec un avertissement
+    bon = prix <= R["prixmax"] and prix + p["acces"] <= p["reference"] * (1 - R["baisse"] / 100)
+    return verifie if bon else None
 
 
 def lien_google(v):
@@ -337,13 +359,18 @@ def message(p, villes, compagnies, pays):
     acces = f'Compte environ {p["acces"]} € pour aller à {de} et revenir\n' if p["acces"] else ""
     n = R["voyageurs"]
     total = f'Soit {p["prix"] * n} € pour {n}, le total affiché par Google Flights\n' if n > 1 else ""
-    return (f'✈️ <b>{de} → {vers} : {p["prix"]} € A/R par personne</b>\n{total}'
+    if p.get("verifie"):  # l'heure du retour se choisit sur Google Flights
+        prix_sur, ligne_retour = "✅ Prix vérifié sur Google Flights", f"Retour {retour:%d/%m/%Y}, horaire au choix"
+    else:
+        prix_sur = "⚠️ Prix non vérifié, il a pu changer"
+        ligne_retour = f'Retour {retour:%d/%m/%Y à %H:%M}, {texte_escales(p["escalesRetour"])}'
+    return (f'✈️ <b>{de} → {vers} : {p["prix"]} € A/R par personne</b>\n{prix_sur}\n{total}'
             f'-{1 - p["prix"] / p["reference"]:.0%} ({compare} : {p["reference"]} €)\n'
             f'{acces}'
             f'Aller {aller:%d/%m/%Y à %H:%M}, {texte_escales(p["escalesAller"])}\n'
-            f'Retour {retour:%d/%m/%Y à %H:%M}, {texte_escales(p["escalesRetour"])}\n'
+            f'{ligne_retour}\n'
             f'{p["nuits"]} nuit{"s" if p["nuits"] > 1 else ""}, {escape(compagnies.get(p["compagnie"], p["compagnie"]))}\n'
-            f'<a href="{escape(lien_google(p))}">Voir le vol</a> · <a href="{escape(lien_hotel(p, villes, pays))}">Voir les hôtels</a>')
+            f'<a href="{escape(lien_google(p))}">Réserver le vol</a> · <a href="{escape(lien_hotel(p, villes, pays))}">Voir les hôtels</a>')
 
 
 def telegram(methode, **params):
@@ -497,14 +524,24 @@ def main():
     except Exception as e:
         print(f"Aller simple indisponible, les aller-retour sont conservés : {e}")
 
-    nouveaux = a_envoyer(plans, etat["alertes"], jour, villes)
+    limite = (jour - timedelta(days=7)).isoformat()
+    refus = etat["refus"] = {c: r for c, r in etat.get("refus", {}).items() if r["jour"] >= limite}
+    faits = sum(a["jour"] == jour.isoformat() for d in (refus, etat["alertes"]) for a in d.values())
+    envoyees = 0
     try:
-        for p in nouveaux:
-            ecrire(message(p, villes, compagnies, pays), parse_mode="HTML")
-            etat["alertes"][p["vers"]] = {"jour": jour.isoformat(), "prix": p["prix"]}
+        for _ in range(CONTROLES_JOUR - faits):
+            p = next(iter(a_envoyer(plans, etat["alertes"], jour, villes, refus)), None)
+            if not p:
+                break
+            verifie = verifier(p)
+            if verifie:
+                ecrire(message(verifie, villes, compagnies, pays), parse_mode="HTML")
+                envoyees += 1
+            # on garde le prix relevé : c'est lui qu'on comparera au prochain relevé
+            (etat["alertes"] if verifie else refus)[p["vers"]] = {"jour": jour.isoformat(), "prix": p["prix"]}
     finally:  # l'historique est gardé même si Telegram échoue ; l'alerte sera retentée
         write_json_atomic(HISTORIQUE, etat, indent=0)
-    print(f"{len(nouveaux)} alertes envoyées")
+    print(f"{envoyees} alertes envoyées, {sum(r['jour'] == jour.isoformat() for r in refus.values())} écartées aujourd'hui")
 
 
 def releve_en_retard(maintenant):

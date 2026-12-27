@@ -61,6 +61,8 @@ class TestVols(unittest.TestCase):
         for refuse in [plan(501), plan(40, escalesRetour=2), plan(40, nuits=21),
                        plan(40, de="LIL", reference=100)]:  # 40 € + 51 € pour aller à Lille : plus une promo
             self.assertEqual(vols.a_envoyer([refuse], {}, JOUR, VILLES), [])
+        self.assertEqual(vols.a_envoyer([plan(40)], {}, JOUR, VILLES, hier), [])  # déjà écarté après contrôle
+        self.assertEqual(vols.a_envoyer([plan(40)], {"BCN": {**hier["BCN"], "prix": 45}}, JOUR, VILLES, hier), [])
         deja = {"A": {"jour": JOUR.isoformat(), "prix": 1}}
         self.assertEqual(len(vols.a_envoyer([plan(40, v) for v in "BCDE"], deja, JOUR, VILLES)), 2)
 
@@ -68,6 +70,27 @@ class TestVols(unittest.TestCase):
     def test_lien_google(self):  # code vérifié à la main sur Google Flights
         v = {"aller": "2027-01-18T22:15", "retour": "2027-01-24T10:25", "aeroDe": "MRS", "aeroVers": "MLA"}
         self.assertIn("GhoSCjIwMjctMDEtMThqBRIDTVJTcgUSA01MQRoaEgoyMDI3LTAxLTI0agUSA01MQXIFEgNNUlNCAgEBSAGYAQE", vols.lien_google(v))
+
+    @patch.dict(vols.R, voyageurs=2, escales=1, baisse=40, prixmax=500)
+    def test_verifier(self):
+        p = {**lire(brut(35))[0], "reference": 100, "source": "trajet", "acces": 0}
+
+        def direct(prix, escales=0):
+            return {"prix": prix, "escales": escales, "trajets": [{"aller": "2027-02-01T09:30", "compagnie": "Ryanair"}]}
+
+        def avec(*lot):
+            with patch("vols.get_json", return_value={"vols": list(lot)}):
+                return vols.verifier(p)
+        self.assertIsNone(avec(direct(130)))  # 65 € par personne au lieu de 35 : plus une bonne affaire
+        self.assertIsNone(avec())
+        self.assertIsNone(avec(direct(60, 2)))  # trop d'escales
+        ok = avec(direct(130), direct(90))
+        self.assertEqual(ok["prix"], 45)
+        texte = vols.message(ok, VILLES, {}, {})
+        self.assertIn("Prix vérifié", texte)
+        self.assertIn("Ryanair", texte)
+        with patch("vols.get_json", side_effect=RuntimeError("panne")):
+            self.assertIn("non vérifié", vols.message(vols.verifier(p), VILLES, {}, {}))
 
     def test_message_echappe(self):
         p = {**lire(brut(60))[0], "reference": 100, "source": "trajet", "acces": 0}

@@ -17,6 +17,10 @@ La page et les alertes marchent dès le premier lancement. Un prix est comparé 
 
 Le prix de l'hôtel est une estimation faite avec le budget par nuit que tu indiques. Le lien ouvre Booking aux mêmes dates pour voir les vrais prix.
 
+## Prix vérifiés
+
+Avant chaque alerte, le bot contrôle le prix sur Google Flights avec la fonction Netlify (6 contrôles par jour au maximum, pour rester dans les 250 recherches gratuites). Si le vol n'est plus une bonne affaire, rien n'est envoyé. Si le service est en panne, l'alerte part avec « Prix non vérifié ».
+
 ## Changer les réglages depuis Telegram
 
 Envoie ces commandes dans le groupe. Le bot répond en général en 10 à 30 minutes, puis relance une recherche si un réglage a changé.
