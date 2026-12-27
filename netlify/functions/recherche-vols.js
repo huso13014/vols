@@ -23,14 +23,14 @@ const entier = (valeur, defaut, minimum, maximum) => {
 function construireParams(query = {}) {
   const type = query.type === "ar" ? "ar" : query.type === "as" ? "as" : null;
   const de = String(query.de || "").toUpperCase(), vers = String(query.vers || "").toUpperCase();
-  if (!type || !/^[A-Z0-9]{3}$/.test(de) || !/^[A-Z0-9]{3}$/.test(vers) || de === vers)
+  if (!type || !CODES.test(de) || !CODES.test(vers) || de === vers)
     throw new Error("Choisis un départ et une destination valides.");
   if (!dateValide(query.aller)) throw new Error("Choisis une date de départ valide.");
 
   const params = {
     engine: "google_flights", departure_id: de, arrival_id: vers,
     outbound_date: query.aller, currency: "EUR", hl: "fr", gl: "fr",
-    type: type === "ar" ? "1" : "2", adults: String(entier(query.voyageurs, 1, 1, 9)), sort_by: "2",
+    type: type === "ar" ? "1" : "2", adults: String(entier(query.voyageurs, 1, 1, 9)), sort_by: "2", show_hidden: "true",
   };
   if (type === "ar") {
     if (!dateValide(query.retour) || query.retour < query.aller)
@@ -44,6 +44,7 @@ function construireParams(query = {}) {
   return params;
 }
 
+const CODES = /^[A-Z0-9]{3}(,[A-Z0-9]{3}){0,6}$/; // Google veut des aéroports (KIX,ITM), pas un code de ville (OSA)
 const dateHeure = valeur => typeof valeur === "string" ? valeur.replace(" ", "T").slice(0, 16) : "";
 
 function normaliserVol(item, index, lien) {
@@ -90,12 +91,14 @@ async function handler(event = {}) {
   try {
     const url = "https://serpapi.com/search.json?" + new URLSearchParams({ ...params, api_key: cle });
     const reponseAPI = await fetch(url, { signal: controller.signal });
+    if (reponseAPI.status === 429) return reponse(429, { error: "Les recherches gratuites du mois sont épuisées." });
     if (!reponseAPI.ok) {
       const detail = await reponseAPI.text();
       console.error("SerpApi HTTP", reponseAPI.status, masquer(detail, cle).slice(0, 300));
       return reponse(502, { error: "Le service de vols en direct a renvoyé une erreur." });
     }
     const data = await reponseAPI.json();
+    if (/any results/i.test(data?.error)) return reponse(200, { ...normaliserResultat(data), vols: [] }); // aucun vol n'est pas une panne
     if (data?.error) {
       console.error("SerpApi", masquer(String(data.error), cle).slice(0, 300));
       return reponse(502, { error: "Le service de vols en direct a refusé la recherche." });

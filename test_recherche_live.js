@@ -5,6 +5,8 @@ const paramsAR = construireParams({ de: "mrs", vers: "osa", aller: "2027-02-10",
 assert.equal(paramsAR.departure_id, "MRS");
 assert.equal(paramsAR.arrival_id, "OSA");
 assert.equal(paramsAR.type, "1");
+assert.equal(construireParams({ de: "MRS", vers: "KIX,ITM", aller: "2027-02-10", type: "as" }).arrival_id, "KIX,ITM");
+assert.throws(() => construireParams({ de: "MRS", vers: "KIX,", aller: "2027-02-10", type: "as" }));
 assert.equal(paramsAR.return_date, "2027-02-17");
 assert.equal(paramsAR.adults, "2");
 assert.equal(paramsAR.stops, "2");
@@ -47,6 +49,10 @@ assert.equal(normalise.vols[0].lien, donnees.search_metadata.google_flights_url)
     assert.equal(succes.statusCode, 200);
     assert.equal(JSON.parse(succes.body).vols.length, 1);
     assert.equal(new URL(urlAppele).searchParams.get("api_key"), "cle-test");
+
+    global.fetch = async () => ({ ok: true, json: async () => ({ error: "Google Flights hasn't returned any results for this query." }) });
+    const vide = await handler({ httpMethod: "GET", queryStringParameters: { de: "MRS", vers: "GZT", aller: "2027-02-10", type: "as" } });
+    assert.equal(vide.statusCode, 200); assert.deepEqual(JSON.parse(vide.body).vols, []);
 
     global.fetch = async () => ({ ok: false, status: 401, text: async () => "cle-test" });
     const refuse = await handler({ httpMethod: "GET", queryStringParameters: { de: "MRS", vers: "OSA", aller: "2027-02-10", type: "as" } });
