@@ -270,7 +270,7 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
   }
   function trajetLive(t) {
     return el("div", { className: "trajet" }, el("div", {}, el("b", {}, t.aller.slice(11)), t.de),
-      el("div", { className: "ligne" }, jour(t.aller), `${t.compagnie}${t.numero ? " " + t.numero : ""}, ${temps(t.duree)}`),
+      el("div", { className: "ligne" }, jour(t.aller), el("br"), `${t.compagnie}${t.numero ? " " + t.numero : ""}, ${temps(t.duree)}`),
       el("div", {}, el("b", {}, t.vers)));
   }
   function carteLive(v, lienRecherche, n) {
@@ -280,7 +280,7 @@ Promise.all([charger("donnees.json"), charger("donnees-aller-simple.json").catch
       el("div", { className: "trajets" }, el("h3", {}, `${premier.nomDe} → ${dernier.nomVers}`),
         ...v.trajets.map(trajetLive), el("p", { className: "note" }, `${v.escales ? pluriel(v.escales, "escale") : "Direct"}${v.type === "Round trip" ? ". Le retour se choisit sur Google Flights, il est compris dans le prix" : ", aller simple"}`)),
       el("div", { className: "achat" }, el("p", { className: "prix" }, euros(v.prix / n)), el("p", { className: "note" }, `par personne${n > 1 ? `, ${euros(v.prix)} pour ${n}` : ""}${v.type === "Round trip" ? ", aller-retour" : ""}`),
-        el("a", { href: lienRecherche || v.lien || "https://www.google.com/travel/flights", target: "_blank", rel: "noopener", className: "principal" }, "Voir sur Google Flights")));
+        el("a", { href: lienRecherche || v.lien || "https://www.google.com/travel/flights", target: "_blank", rel: "noopener", className: "principal" }, "Google Flights")));
   }
   async function rechercherLive() {
     const codes = codesLive();
